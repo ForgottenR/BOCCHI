@@ -9,6 +9,8 @@ public enum CombatAutorotation
     RotationSolverReborn = 2,
     BossMod = 3,
     BossModReborn = 4,
+    WrathComboBmrNative = 5,
+    RotationSolverRebornBmrNative = 6,
 }
 
 public class CombatAutorotationDisplay : IEnumDisplay<CombatAutorotation>
@@ -19,6 +21,8 @@ public class CombatAutorotationDisplay : IEnumDisplay<CombatAutorotation>
         CombatAutorotation.RotationSolverReborn => "Rotation Solver Reborn + BOCCHI AI",
         CombatAutorotation.BossMod => "BossMod rotation",
         CombatAutorotation.BossModReborn => "BossMod Reborn rotation",
+        CombatAutorotation.WrathComboBmrNative => "Wrath Combo + BMR native AI",
+        CombatAutorotation.RotationSolverRebornBmrNative => "Rotation Solver Reborn + BMR native AI",
         _ => "None",
     };
 }
@@ -34,6 +38,8 @@ public static class CombatAutorotationExtensions
         CombatAutorotation.RotationSolverReborn => CombatPluginPresence.RotationSolver,
         CombatAutorotation.BossMod => "BossMod",
         CombatAutorotation.BossModReborn => "BossModReborn",
+        CombatAutorotation.WrathComboBmrNative => "WrathCombo",
+        CombatAutorotation.RotationSolverRebornBmrNative => CombatPluginPresence.RotationSolver,
         _ => null,
     };
 }

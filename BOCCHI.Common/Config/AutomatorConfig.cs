@@ -28,8 +28,8 @@ public class AutomatorConfig : IAutoConfig
     [Checkbox(Order = 4, Section = "activities")]
     public bool ShouldDoCriticalEncounters { get; set; } = true;
 
-    [JsonIgnore]
-    public int LeaveFateTravelForCeSeconds => 90;
+    [IntRange(0, 600, Order = 5, Indent = 1, Requires = nameof(ShouldDoCriticalEncounters), Section = "activities")]
+    public int CriticalEncounterDepartureLeadSeconds { get; set; } = 90;
 
     [Checkbox(Order = 6, Indent = 1, Section = "activities")]
     public bool LeaveEngagedFateForCriticalEncounter { get; set; } = false;
@@ -41,7 +41,12 @@ public class AutomatorConfig : IAutoConfig
     [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
     public HashSet<string> DisabledWrathOccultOptions { get; set; } = [];
 
-    public bool UsesWrathCombo => CombatAutorotation == CombatAutorotation.WrathCombo;
+    public bool UsesWrathCombo => CombatAutorotation is CombatAutorotation.WrathCombo or CombatAutorotation.WrathComboBmrNative;
+
+    public bool UsesBmrNativeAi => CombatAutorotation is CombatAutorotation.WrathComboBmrNative or CombatAutorotation.RotationSolverRebornBmrNative;
+
+    [Checkbox(Order = 7, Indent = 1, Requires = nameof(UsesBmrNativeAi), Section = "combat")]
+    public bool NativeAiForceCentralEnemy { get; set; } = true;
 
     [BossModPresetOptions(Order = 7, Section = "combat")]
     public bool UpdateBossModPresetsAutomatically { get; set; } = false;

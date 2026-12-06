@@ -21,6 +21,15 @@ public static class CombatAutorotationSetup
             ManualTargeting: true),
         CombatAutorotation.BossMod => new(JobRotationBackendKind.BossMod, CombatAiKind.None),
         CombatAutorotation.BossModReborn => new(JobRotationBackendKind.BossModReborn, CombatAiKind.None),
+        CombatAutorotation.WrathComboBmrNative => new(
+            JobRotationBackendKind.Wrath,
+            CombatAiKind.BmrNative,
+            ManualTargeting: true,
+            DisabledOccultOptions: [.. config.DisabledWrathOccultOptions]),
+        CombatAutorotation.RotationSolverRebornBmrNative => new(
+            JobRotationBackendKind.RotationSolverReborn,
+            CombatAiKind.BmrNative,
+            ManualTargeting: true),
         _ => CombatRotationRecipe.None,
     };
 
@@ -32,6 +41,24 @@ public static class CombatAutorotationSetup
     {
         switch (value)
         {
+            case CombatAutorotation.WrathComboBmrNative:
+                if (!pluginStatus.IsLoaded(JobRotationBackendKeys.Wrath))
+                {
+                    printError("Combat rotation needs Wrath Combo, but that plugin is not loaded.");
+                    return false;
+                }
+
+                return ValidateNativeBmr(pluginStatus, printError);
+
+            case CombatAutorotation.RotationSolverRebornBmrNative:
+                if (!CombatPluginPresence.RotationSolverReborn(pluginStatus, rsr))
+                {
+                    printError("Combat rotation needs Rotation Solver Reborn, but that plugin is not loaded.");
+                    return false;
+                }
+
+                return ValidateNativeBmr(pluginStatus, printError);
+
             case CombatAutorotation.WrathCombo:
                 if (!pluginStatus.IsLoaded(JobRotationBackendKeys.Wrath))
                 {
@@ -100,6 +127,17 @@ public static class CombatAutorotationSetup
             printError($"Combat rotation needs {requiredLabel}, but that plugin is not loaded.");
         }
 
+        return false;
+    }
+
+    private static bool ValidateNativeBmr(IPluginStatus pluginStatus, Action<string> printError)
+    {
+        if (pluginStatus.IsLoaded(JobRotationBackendKeys.BossModReborn))
+        {
+            return true;
+        }
+
+        printError("BMR native AI needs BossMod Reborn, but it is not loaded.");
         return false;
     }
 

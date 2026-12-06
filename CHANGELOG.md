@@ -1,3 +1,10 @@
+# 4.4.1.1
+
+### Changed
+- Removed the random wait before returning to an activity
+- Added native BMR AI modes for Wrath Combo and Rotation Solver Reborn, with optional pack-centre targeting
+- Added a configurable Critical Encounter departure lead time, defaulting to 90 seconds; travel to a FATE can be redirected at the same threshold
+
 # 4.4.1.0
 
 ### New

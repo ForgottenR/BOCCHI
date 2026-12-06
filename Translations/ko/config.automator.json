@@ -33,6 +33,10 @@
     "should_do_critical_encounters": {
       "label": "비상 조우 수행"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE 출발 기준 시간(초)",
+      "tooltip": "CE 시작까지 이 초수 이하로 남았을 때 이동합니다. 다른 돌발로 이동 중에도 이 시점에 CE로 변경합니다. 0이면 나타나는 즉시 이동합니다. 시작 시간을 알 수 없으면 놓치지 않도록 즉시 출발합니다."
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "돌발 중에도 CE로 떠나기",
       "tooltip": "싸우는 중인 돌발도 비상 조우 등록이 곧 끝나면 나옵니다(위와 같은 초). '항아리 돌발 우선'일 때 항아리 돌발은 나오지 않습니다."
@@ -79,6 +83,10 @@
       "button": "프리셋 업데이트",
       "button_tooltip": "아래 설정으로 BOCCHI의 BossMod 프리셋을 다시 만듭니다. BossMod에서 그 프리셋에 직접 바꾼 내용은 사라집니다.",
       "button_tooltip_auto_on": "프리셋 자동 업데이트가 켜져 있으면 필요 없습니다."
+    },
+    "native_ai_force_central_enemy": {
+      "label": "네이티브 AI가 적 무리의 중앙 대상 우선 선택",
+      "tooltip": "BMR 네이티브 AI 사용 시 0.5초마다 적 무리 중앙에 가장 가까운 적을 선택합니다. 위험한 적이 우선합니다. 끄면 BMR이 대상을 선택합니다."
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

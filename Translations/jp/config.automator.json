@@ -33,6 +33,10 @@
     "should_do_critical_encounters": {
       "label": "クリティカルエンカウントをやる"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE 出発の残り時間（秒）",
+      "tooltip": "CE 開始まで残りこの秒数になってから向かいます。他の FATE への移動中も、この時間で CE に切り替えます。0 なら出現後すぐに向かいます。開始時間を取得できない場合は、逃さないようすぐに出発します。"
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "FATE 途中でも CE へ",
       "tooltip": "戦闘中の FATE でも、CE の受付が終わりそうなら抜けます（秒数は上と同じ）。「マジックポットFATEを優先」の間、ポット FATE は抜けません。"
@@ -79,6 +83,10 @@
       "button": "プリセットを更新",
       "button_tooltip": "下の設定から BOCCHI の BossMod プリセットを作り直します。BossMod 側でそのプリセットに加えた変更は失われます。",
       "button_tooltip_auto_on": "プリセットを自動更新がオンのときは不要。"
+    },
+    "native_ai_force_central_enemy": {
+      "label": "ネイティブAIが敵群の中心を優先選択",
+      "tooltip": "BMRネイティブAI使用時、0.5秒ごとに敵群の中心に最も近い敵を選択します。特定の危険な敵を優先します。無効にするとBMRが対象を選択します。"
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

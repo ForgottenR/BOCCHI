@@ -1,0 +1,102 @@
+using BOCCHI.Common.Config;
+using BOCCHI.Common.Services;
+using BOCCHI.MobFarmer.Services;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Services;
+using Ocelot.Lifecycle;
+using Ocelot.Rotation.Services;
+using System.Numerics;
+
+namespace BOCCHI.Services;
+
+public sealed class NativeAiTargetingService(
+    ICombatRotationSession session,
+    AutomatorConfig config,
+    IFateContext fates,
+    ICriticalEncounterContext criticalEncounters,
+    IMobScanner mobs,
+    ITargetManager targets
+) : IOnUpdate
+{
+    private static readonly TimeSpan TargetInterval = TimeSpan.FromMilliseconds(500);
+
+    private DateTime nextTargetAt;
+
+    public int Order => 6;
+
+    public void Update()
+    {
+        if (!config.UsesBmrNativeAi
+            || !config.NativeAiForceCentralEnemy
+            || session.ActiveRecipe.CombatAi != CombatAiKind.BmrNative
+            || session.CurrentActivity is not { } activity
+            || DateTime.UtcNow < nextTargetAt)
+        {
+            return;
+        }
+
+        nextTargetAt = DateTime.UtcNow + TargetInterval;
+        IEnumerable<IBattleNpc> source = activity switch
+        {
+            CombatActivity.Fate => fates.GetTargets(),
+            CombatActivity.CriticalEncounter => criticalEncounters.GetTargets(),
+            CombatActivity.MobFarm => mobs.InCombat,
+            _ => [],
+        };
+        IBattleNpc[] valid = [.. source.Where(npc => npc is { IsDead: false, IsTargetable: true })];
+        NativeTargetCandidate[] candidates =
+        [
+            .. valid.Select(npc => new NativeTargetCandidate(
+                npc.NameId,
+                npc.Position,
+                npc.NameId is 18146 or 18123)),
+        ];
+        int index = NativeTargetSelector.Choose(candidates);
+        if (index >= 0)
+        {
+            targets.Target = valid[index];
+        }
+    }
+}
+
+internal readonly record struct NativeTargetCandidate(uint NameId, Vector3 Position, bool IsDangerous = false);
+
+internal static class NativeTargetSelector
+{
+    public static int Choose(IReadOnlyList<NativeTargetCandidate> candidates)
+    {
+        if (candidates.Count == 0)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            if (candidates[i].IsDangerous)
+            {
+                return i;
+            }
+        }
+
+        Vector3 center = Vector3.Zero;
+        foreach (NativeTargetCandidate candidate in candidates)
+        {
+            center += candidate.Position;
+        }
+
+        center /= candidates.Count;
+        int best = 0;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            float distance = Vector3.DistanceSquared(candidates[i].Position, center);
+            if (distance < bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    }
+}

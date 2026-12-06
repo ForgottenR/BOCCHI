@@ -33,6 +33,10 @@
     "should_do_critical_encounters": {
       "label": "执行紧急遭遇战"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "紧急遭遇战出发阈值（秒）",
+      "tooltip": "距紧急遭遇战开始不超过该秒数时才前往；去其他危命的途中也会在此刻改道。0 表示一出现就去。无法取得开始时间时立即出发，以免错过。"
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "危命中途改去紧急遭遇",
       "tooltip": "紧急遭遇战报名即将结束时，也会离开正在打的危命（秒数同上）。开启“优先魔法罐危命任务”时不会离开魔法罐危命。"
@@ -79,6 +83,10 @@
       "button": "更新预设",
       "button_tooltip": "按下面的设置重建 BOCCHI 的 BossMod 预设。你在 BossMod 中对这些预设所做的修改会丢失。",
       "button_tooltip_auto_on": "已开启「自动更新预设」时无需使用。"
+    },
+    "native_ai_force_central_enemy": {
+      "label": "原生AI优先选中怪群中心",
+      "tooltip": "使用 BMR 原生AI时，每0.5秒选择怪群中心的目标；特定危险敌人优先。关闭后由 BMR 自己选怪。"
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

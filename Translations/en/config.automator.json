@@ -33,6 +33,10 @@
     "should_do_critical_encounters": {
       "label": "Do Critical Encounters"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE departure lead time (seconds)",
+      "tooltip": "Wait until a Critical Encounter is this close to starting before travelling to it, including redirecting travel to a FATE. 0 goes as soon as it appears. If the start time is unknown, go immediately to avoid missing it."
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "Leave mid-FATE for a CE",
       "tooltip": "Also leaves a FATE you are fighting in when a Critical Encounter's registration is about to close (same seconds as above). Pot FATEs are never left while Prefer pot FATEs is on."
@@ -79,6 +83,10 @@
       "button": "Update presets",
       "button_tooltip": "Rebuild BOCCHI's BossMod presets from the settings below. Changes you made to those presets in BossMod are lost.",
       "button_tooltip_auto_on": "Not needed while Update presets automatically is on."
+    },
+    "native_ai_force_central_enemy": {
+      "label": "Target the centre of the enemy pack with native BMR AI",
+      "tooltip": "With BMR native AI, select the enemy nearest to the pack's centre every 0.5 seconds, with dangerous enemies taking priority. Disable to let BMR choose targets."
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

@@ -245,7 +245,7 @@ public class GoalValidator
                 ce.GetTimeUntilStart() is { } remaining
                     ? Math.Max(0, (int)remaining.TotalSeconds)
                     : -1,
-                automatorConfig.LeaveFateTravelForCeSeconds);
+                automatorConfig.CriticalEncounterDepartureLeadSeconds);
             return false;
         }
 
@@ -325,21 +325,8 @@ public class GoalValidator
 
     private bool IsLeavingForForkedTower() => forkedTower.FindRegistrable() != null;
 
-    private bool ShouldLeaveFateTravelForCe(CriticalEncounter ce)
-    {
-        int threshold = automatorConfig.LeaveFateTravelForCeSeconds;
-        if (threshold <= 0)
-        {
-            return true;
-        }
-
-        if (ce.GetTimeUntilStart() is not { } remaining)
-        {
-            return true;
-        }
-
-        return remaining <= TimeSpan.FromSeconds(threshold);
-    }
+    private bool ShouldLeaveFateTravelForCe(CriticalEncounter ce) =>
+        CriticalEncounterDepartureGate.ShouldDepart(ce, automatorConfig.CriticalEncounterDepartureLeadSeconds);
 
     private bool IsLeavingForStartableCe() =>
         startableCriticalEncounters.FindStartable() is { } ce

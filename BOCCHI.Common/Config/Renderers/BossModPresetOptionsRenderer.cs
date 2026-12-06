@@ -26,7 +26,7 @@ public sealed class BossModPresetOptionsRenderer(ICombatRotationSession session,
                 + $"{prop.DeclaringType?.Name}.{prop.Name} is {prop.PropertyType.Name}.");
         }
 
-        if (!config.CombatAutorotation.UsesCombatAutomation())
+        if (!config.CombatAutorotation.UsesCombatAutomation() || config.UsesBmrNativeAi)
         {
             return false;
         }

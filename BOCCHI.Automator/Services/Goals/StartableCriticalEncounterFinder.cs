@@ -60,6 +60,11 @@ public class StartableCriticalEncounterFinder
                 continue;
             }
 
+            if (!CriticalEncounterDepartureGate.ShouldDepart(ce, automatorConfig.CriticalEncounterDepartureLeadSeconds))
+            {
+                continue;
+            }
+
             if (unreachable?.MatchesCriticalEncounter(ce.Id) == true)
             {
                 continue;
