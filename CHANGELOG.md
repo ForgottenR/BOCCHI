@@ -1,6 +1,12 @@
 # 4.5.0.0
 
 ### Fixed
+- Compare actual direct and camp return route costs before using Occult Return
+- Recover native combat activity when the session activity is lost
+- Select CE enemies from the current event and arena instead of the EventHandler entry ID
+- Retain native targeting diagnostics for future troubleshooting
+
+### Fixed
 - The generic self-defence state now respects Fight enemies you cannot outrun when disabled, without disabling defence at FATE, CE and pot waiting points
 
 ### Changed
