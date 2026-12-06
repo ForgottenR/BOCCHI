@@ -152,7 +152,7 @@ public class AutoRotationController(
         }
 
         // Re-issuing Enable every tick made RSR flip Targeting between Henched and Off in FATEs.
-        if (lastEnabledActivity == activity)
+        if (lastEnabledActivity == activity && session.CurrentActivity == activity)
         {
             return;
         }

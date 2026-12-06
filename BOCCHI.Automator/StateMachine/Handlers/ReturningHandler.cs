@@ -121,6 +121,11 @@ public class ReturningHandler
             return StatePriority.Never;
         }
 
+        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
+        {
+            return StatePriority.Never;
+        }
+
         if (!idle.IsReadyToReturn())
         {
             return StatePriority.Never;

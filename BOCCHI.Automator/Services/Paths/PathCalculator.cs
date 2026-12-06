@@ -14,6 +14,8 @@ using Dalamud.Plugin.Services;
 using Ocelot.Extensions;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Logger;
+using Ocelot.Services.Pathfinding;
+using Path = Ocelot.Services.Pathfinding.Path;
 using System.Numerics;
 
 namespace BOCCHI.Automator.Services.Paths;
@@ -29,26 +31,64 @@ public class PathCalculator
     ICondition conditions,
     CriticalEncounterGeometry geometry,
     IVNavmeshIpc vnav,
+    IPathfinder pathfinder,
     ILogger<PathCalculator> logger
 ) : IPathCalculator
 {
     // One seed per session: you keep your spot in a CE when the route is planned again, and players don't share one.
     private static readonly int SessionSeed = Random.Shared.Next();
 
-    public Task<PathCalculationResult> Calculate(IGoal goal)
+    public async Task<PathCalculationResult> CalculateToPosition(Vector3 destination, float arrivalRange) =>
+        await CalculateToPositionCore(destination, arrivalRange);
+
+    private async Task<PathCalculationResult> CalculateToPositionCore(Vector3 destination, float arrivalRange)
+    {
+        if (objects.LocalPlayer is not { } player)
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        Vector3 from = player.Position;
+        OccultCrescentHelper.SnapshotAethernetUnlocks();
+
+        IZone zone = zones.GetZone();
+        if (!zone.IsOccultCrescentZone())
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        bool preferReturn = IsReturnPreferredNow();
+        float distance = from.Distance2D(destination);
+        if (distance <= arrivalRange)
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        List<PathStep> steps = await Plan(from, destination, zone.GetStartingPosition(), preferReturn);
+
+        logger.Debug(
+            "Position path planned: {Count} step(s) toward {Pos:F0} ({Dist:F0}y)",
+            steps.Count,
+            destination,
+            distance);
+
+        return PathCalculationResult.Planned(steps);
+    }
+
+    public async Task<PathCalculationResult> Calculate(IGoal goal)
     {
         try
         {
-            return Task.FromResult(CalculateCore(goal));
+            return await CalculateCore(goal);
         }
         catch (Exception ex)
         {
             logger.Error(ex, "Path calculation faulted for {Goal}", goal.GoalType);
-            return Task.FromResult(PathCalculationResult.Failed());
+            return PathCalculationResult.Failed();
         }
     }
 
-    private PathCalculationResult CalculateCore(IGoal goal)
+    private async Task<PathCalculationResult> CalculateCore(IGoal goal)
     {
         if (objects.LocalPlayer is not { } player)
         {
@@ -162,7 +202,7 @@ public class PathCalculator
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        List<PathStep> resolvedSteps = Plan(
+        List<PathStep> resolvedSteps = await Plan(
             from,
             pathGoal,
             zone.GetStartingPosition(),
@@ -339,7 +379,7 @@ public class PathCalculator
     public static bool ShouldReturnFirst(Vector3 from, Vector3 goal, Vector3? camp, bool preferReturn, IEnumerable<Vector3>? shards = null) =>
         preferReturn && MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp, shards);
 
-    public static List<PathStep> Plan(
+    public async Task<List<PathStep>> Plan(
         Vector3 from,
         Vector3 goal,
         Vector3 camp,
@@ -350,8 +390,27 @@ public class PathCalculator
         IEnumerable<Vector3>? shards = null)
     {
         bool returnFirst = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
+        Vector3 directApproach = NavigationApproach.ResolveActivityApproach(goal, from, ceCombatRadius, ceShape, ceStandRadius);
+        Vector3 campApproach = NavigationApproach.ResolveActivityApproach(goal, camp, ceCombatRadius, ceShape, ceStandRadius);
+        float directCost = float.PositiveInfinity;
+        float campCost = float.PositiveInfinity;
+        if (returnFirst)
+        {
+            Path direct = await pathfinder.Pathfind(new(directApproach) { From = from, AllowFlying = false });
+            Path viaCamp = await pathfinder.Pathfind(new(campApproach) { From = camp, AllowFlying = false });
+            directCost = direct.Nodes.Count == 0 ? float.PositiveInfinity : direct.Distance;
+            campCost = viaCamp.Nodes.Count == 0 ? float.PositiveInfinity : viaCamp.Distance + NavigationConstants.ReturnCost;
+            returnFirst = RouteCostDecision.PreferReturn(directCost, campCost);
+        }
+
+        logger.Debug(
+            "Route cost: direct {Direct:F0}y, via camp {Camp:F0}y (return cost {Cost:F0}) -> {Choice}",
+            directCost,
+            campCost,
+            NavigationConstants.ReturnCost,
+            returnFirst ? "Return" : "Direct");
         PathStep travel = PathStep.Pathfind(
-            NavigationApproach.ResolveActivityApproach(goal, returnFirst ? camp : from, ceCombatRadius, ceShape, ceStandRadius),
+            returnFirst ? campApproach : directApproach,
             NavigationConstants.EventArrivalRadius);
         return returnFirst ? [PathStep.Return(), travel] : [travel];
     }
