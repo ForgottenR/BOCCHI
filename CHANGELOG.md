@@ -1,5 +1,13 @@
 # 4.5.0.0
 
+### Changed
+- Removed the random wait before returning to an activity
+- Added native BMR AI modes for Wrath Combo and Rotation Solver Reborn, with optional pack-centre targeting
+- Added a configurable Critical Encounter departure lead time, defaulting to 90 seconds; travel to a FATE can be redirected at the same threshold
+
+### Fixed
+- Pot treasure no longer walks to another player's chest and waits there
+
 ### Languages
 - BOCCHI now follows Dalamud's language by default. To keep English, pick it under UI → Language.
 - Chat messages, a few menus and the message of the day are now translated too.
