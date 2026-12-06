@@ -17,6 +17,13 @@
 - Removed the random wait before returning to an activity
 - Added native BMR AI modes for Wrath Combo and Rotation Solver Reborn, with optional pack-centre targeting
 - Added a configurable Critical Encounter departure lead time, defaulting to 90 seconds; travel to a FATE can be redirected at the same threshold
+- Treasure Hunt uses Return for long trips when that is quicker, like Carrot Hunt
+- Carrot Hunt waits a few seconds after opening a chest, in case a second carrot appears on the same spot
+
+### Fixed
+- Illegal Mode's treasure hunt tries to outrun attackers first again, even without Treasure Sight
+- Pot treasure walks right up to each spot again, so it no longer gives up next to the chest and starts over
+- BOCCHI no longer uses Return when riding there is quicker
 
 # 4.4.1.0
 
@@ -24,6 +31,3 @@
 - New look for BOCCHI's windows. Config has a side menu, clearer sections and a (?) next to settings with an explanation
 - The main window shows what BOCCHI is doing on every tab, with a Stop button
 - The main window can be minimized to just the status
-
-### Changed
-- BOCCHI always uses its own colours now; the "Use BOCCHI theme" option is gone

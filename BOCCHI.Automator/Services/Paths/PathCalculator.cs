@@ -64,7 +64,7 @@ public class PathCalculator
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        List<PathStep> steps = await Plan(from, destination, zone.GetStartingPosition(), preferReturn);
+        List<PathStep> steps = await Plan(from, destination, zone.GetStartingPosition(), preferReturn, shards: MappingTheRealmRoute.UnlockedShards(zone));
 
         logger.Debug(
             "Position path planned: {Count} step(s) toward {Pos:F0} ({Dist:F0}y)",
@@ -209,7 +209,8 @@ public class PathCalculator
             preferReturn,
             ceCombatRadius,
             ceShape,
-            ceStandRadius);
+            ceStandRadius,
+            MappingTheRealmRoute.UnlockedShards(zone));
 
         if (potPrepositionStandOff is { } standOff)
         {
@@ -375,8 +376,8 @@ public class PathCalculator
         steps[lastPathfind] = PathStep.Pathfind(destination, range);
     }
 
-    public static bool ShouldReturnFirst(Vector3 from, Vector3 goal, Vector3? camp, bool preferReturn) =>
-        preferReturn && MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp);
+    public static bool ShouldReturnFirst(Vector3 from, Vector3 goal, Vector3? camp, bool preferReturn, IEnumerable<Vector3>? shards = null) =>
+        preferReturn && MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp, shards);
 
     public async Task<List<PathStep>> Plan(
         Vector3 from,
@@ -385,9 +386,10 @@ public class PathCalculator
         bool preferReturn,
         float ceCombatRadius = 0f,
         ActivityAreaShape ceShape = ActivityAreaShape.Circle,
-        float ceStandRadius = 0f)
+        float ceStandRadius = 0f,
+        IEnumerable<Vector3>? shards = null)
     {
-        bool returnFirst = ShouldReturnFirst(from, goal, camp, preferReturn);
+        bool returnFirst = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
         Vector3 directApproach = NavigationApproach.ResolveActivityApproach(goal, from, ceCombatRadius, ceShape, ceStandRadius);
         Vector3 campApproach = NavigationApproach.ResolveActivityApproach(goal, camp, ceCombatRadius, ceShape, ceStandRadius);
         float directCost = float.PositiveInfinity;
