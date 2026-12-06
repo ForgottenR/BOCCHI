@@ -3,8 +3,11 @@ using BOCCHI.Common.Services;
 using BOCCHI.MobFarmer.Services;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
+using ECommons.GameFunctions;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using Ocelot.Lifecycle;
 using Ocelot.Rotation.Services;
+using Ocelot.Services.Logger;
 using System.Numerics;
 
 namespace BOCCHI.Services;
@@ -15,17 +18,27 @@ public sealed class NativeAiTargetingService(
     IFateContext fates,
     ICriticalEncounterContext criticalEncounters,
     IMobScanner mobs,
-    ITargetManager targets
+    IObjectTable objects,
+    ITargetManager targets,
+    ILogger<NativeAiTargetingService> logger
 ) : IOnUpdate
 {
     private static readonly TimeSpan TargetInterval = TimeSpan.FromMilliseconds(500);
 
     private DateTime nextTargetAt;
 
+    private DateTime nextDiagnosticAt;
+
     public int Order => 6;
 
     public void Update()
     {
+        if (DateTime.UtcNow >= nextDiagnosticAt)
+        {
+            nextDiagnosticAt = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            LogDiagnostics();
+        }
+
         if (!config.UsesBmrNativeAi
             || !config.NativeAiForceCentralEnemy
             || session.ActiveRecipe.CombatAi != CombatAiKind.BmrNative
@@ -56,6 +69,39 @@ public sealed class NativeAiTargetingService(
         {
             targets.Target = valid[index];
         }
+    }
+
+    private void LogDiagnostics()
+    {
+        if (!session.ActiveRecipe.IsActive || objects.LocalPlayer is not { } player)
+        {
+            return;
+        }
+
+        int ceTargets = criticalEncounters.GetTargets().Count();
+        string nearby = string.Join(" | ", objects.OfType<IBattleNpc>()
+            .Where(npc => !npc.IsDead && npc.IsHostile())
+            .OrderBy(npc => Vector3.DistanceSquared(npc.Position, player.Position))
+            .Take(12)
+            .Select(npc =>
+            {
+                unsafe
+                {
+                    BattleChara* battle = (BattleChara*)npc.Address;
+                    return $"{npc.Name}/{npc.NameId}/event={battle->EventId.EntryId}/{npc.SubKind}/targetable={npc.IsTargetable}/id={npc.GameObjectId:X}";
+                }
+            }));
+        string activity = session.CurrentActivity?.ToString() ?? "null";
+        string ceId = criticalEncounters.GetCriticalEncounterId() is { } currentCe ? currentCe.Value.ToString() : "null";
+        string fateId = fates.GetFateId() is { } currentFate ? currentFate.Value.ToString() : "null";
+        logger.Debug(
+            "Native targeting: activity={Activity} ce={CeId} ceTargets={CeTargets} fate={FateId} target={Target} nearby=[{Nearby}]",
+            activity,
+            ceId,
+            ceTargets,
+            fateId,
+            targets.Target?.GameObjectId ?? 0,
+            nearby);
     }
 }
 
