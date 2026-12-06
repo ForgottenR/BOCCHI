@@ -7,6 +7,8 @@
 - Recover native combat activity when the session activity is lost
 - Select CE enemies from the current event and arena instead of the EventHandler entry ID
 - Retain native targeting diagnostics for future troubleshooting
+- Allow return route planning during ordinary casts such as mounting; actual Return still waits for the cast to finish
+- Log skipped return comparisons explicitly instead of displaying infinity
 
 # 4.4.1.2
 
