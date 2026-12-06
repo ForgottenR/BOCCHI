@@ -139,7 +139,7 @@ public class Automator
         PathStepSoftStop.Stop(manager, pathfinder, vnav);
     }
 
-    // Every route goes through MappingTheRealm; without it a mode starts and then never moves.
+    // Every route needs vnavmesh and Lifestream; without them a mode starts and then never moves.
     private bool MissingMappingTheRealm()
     {
         if (mtr.IsAvailable)
@@ -147,7 +147,7 @@ public class Automator
             return false;
         }
 
-        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), "MappingTheRealm"));
+        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), "vnavmesh / Lifestream"));
         return true;
     }
 

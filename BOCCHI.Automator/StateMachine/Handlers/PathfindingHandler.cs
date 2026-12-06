@@ -180,15 +180,15 @@ public class PathfindingHandler
                 if (currentPathTask.Status == TaskStatus.RanToCompletion)
                 {
                     ChainResult result = currentPathTask.Result;
+                    PathStepKind completedKind = path.GetNextPathStep()?.Kind ?? PathStepKind.Pathfind;
                     if (result.IsSuccess)
                     {
                         failedRouteSteps = 0;
-                        PathStepKind completedKind = path.GetNextPathStep()?.Kind ?? PathStepKind.Pathfind;
                         path.DequeuePathStep();
 
                         if (path.PauseWhenPlanCompletes
                             && path.GetNextPathStep() == null
-                            && completedKind is PathStepKind.Return)
+                            && completedKind is PathStepKind.Return or PathStepKind.Teleport)
                         {
                             currentPathTask = null;
                             memory.Forget<BaseTeleportDelayMemory>();
@@ -212,7 +212,10 @@ public class PathfindingHandler
                             return;
                         }
 
-                        path.DequeuePathStep();
+                        if (completedKind != PathStepKind.Teleport)
+                        {
+                            path.DequeuePathStep();
+                        }
                     }
                 }
                 else if (currentPathTask.IsCanceled)
@@ -247,7 +250,7 @@ public class PathfindingHandler
                 return;
             }
 
-            if (step.PathStepData is Pathfind)
+            if (step.PathStepData is Pathfind or Teleport)
             {
                 // A route started while Return is still casting begins from the old place.
                 if (memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))

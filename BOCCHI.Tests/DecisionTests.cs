@@ -93,7 +93,6 @@ public class DecisionTests
             StandIn.For<Ocelot.Ipc.VNavmesh.IVNavmeshIpc>(),
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
             StandIn.For<Dalamud.Plugin.Services.ICondition>(),
-            StandIn.For<Dalamud.Plugin.Services.IGameGui>(),
             new QuietLog<MappingTheRealmTrips>());
     }
 

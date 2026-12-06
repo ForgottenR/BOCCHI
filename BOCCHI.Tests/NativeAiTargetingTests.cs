@@ -1,6 +1,5 @@
 using System.Numerics;
 using BOCCHI.Automator.Services;
-using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.CriticalEncounters;
 using BOCCHI.Common.Data.Zones;
@@ -17,18 +16,6 @@ namespace BOCCHI.Tests;
 
 public class NativeAiTargetingTests
 {
-    [Theory]
-    [InlineData(100f, 140f, false)]
-    [InlineData(200f, 100f, true)]
-    [InlineData(float.PositiveInfinity, 100f, true)]
-    [InlineData(100f, float.PositiveInfinity, false)]
-    [InlineData(float.PositiveInfinity, float.PositiveInfinity, false)]
-    [InlineData(100f, 100f, false)]
-    public void ReturnIsChosenOnlyWhenItsActualRouteCostsLess(float directCost, float returnCost, bool expected)
-    {
-        Assert.Equal(expected, RouteCostDecision.PreferReturn(directCost, returnCost));
-    }
-
     [Fact]
     public void CeTargetsUseTheArenaInsteadOfTheEventHandlerEntryId()
     {

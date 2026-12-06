@@ -119,7 +119,9 @@ public sealed unsafe class CombatPathfindCancelService
             return false;
         }
 
-        if (ActivityOwnsMovement())
+        if (ActivityOwnsMovement()
+            || (memory.TryRemember<GoalPathStepMemory>(out GoalPathStepMemory path)
+                && path.GetNextPathStep()?.Kind == PathStepKind.Teleport))
         {
             return false;
         }

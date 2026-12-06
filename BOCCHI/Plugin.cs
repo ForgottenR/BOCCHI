@@ -49,6 +49,7 @@ using BOCCHI.Common.Services.Logging;
 using BOCCHI.Debug;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ocelot.Lifecycle;
+using Ocelot.Ipc.MappingTheRealm;
 
 namespace BOCCHI;
 
@@ -133,6 +134,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
 
         services.AddSingleton<CriticalEncounterGeometry>();
         services.AddSingleton<IActivityNavigation, ActivityNavigation>();
+        services.AddSingleton<IMappingTheRealmIpc, ZoneNavigator>();
         services.AddSingleton<MappingTheRealmTrips>();
         services.AddSingleton<IFieldNoteTracker, FieldNoteTracker>();
 
