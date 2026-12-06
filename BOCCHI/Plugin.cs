@@ -107,6 +107,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
         services.AddSingleton<IFieldRenderer<FarmSpotListAttribute>, FarmSpotListRenderer>();
         services.AddSingleton<MobFarmerYieldService>();
         services.AddSingleton<RelicFarmIpc>();
+        services.AddSingleton<NativeAiTargetingService>();
 
         services.AddSingleton<MessageOfTheDayService>();
 

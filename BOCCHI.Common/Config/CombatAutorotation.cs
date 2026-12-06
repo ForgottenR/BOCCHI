@@ -11,6 +11,8 @@ public enum CombatAutorotation
     RotationSolverReborn = 2,
     BossMod = 3,
     BossModReborn = 4,
+    WrathComboBmrNative = 5,
+    RotationSolverRebornBmrNative = 6,
 }
 
 public class CombatAutorotationDisplay(ITranslator<CombatAutorotationDisplay> translator) : IEnumDisplay<CombatAutorotation>
@@ -32,6 +34,8 @@ public static class CombatAutorotationExtensions
         CombatAutorotation.RotationSolverReborn => CombatPluginPresence.RotationSolver,
         CombatAutorotation.BossMod => "BossMod",
         CombatAutorotation.BossModReborn => "BossModReborn",
+        CombatAutorotation.WrathComboBmrNative => "WrathCombo",
+        CombatAutorotation.RotationSolverRebornBmrNative => CombatPluginPresence.RotationSolver,
         _ => null,
     };
 }

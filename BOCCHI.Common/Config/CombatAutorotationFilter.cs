@@ -23,6 +23,9 @@ public class CombatAutorotationFilter(IPluginStatus plugins, AutomatorConfig con
             CombatAutorotation.RotationSolverReborn =>
                 plugins.IsLoaded(CombatPluginPresence.RotationSolver),
             CombatAutorotation.BossModReborn => plugins.IsLoaded(BossModReborn),
+            CombatAutorotation.WrathComboBmrNative => plugins.IsLoaded(BossModReborn),
+            CombatAutorotation.RotationSolverRebornBmrNative =>
+                plugins.IsLoaded(CombatPluginPresence.RotationSolver) && plugins.IsLoaded(BossModReborn),
             _ => false,
         };
     }

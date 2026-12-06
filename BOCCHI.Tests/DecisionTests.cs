@@ -1,12 +1,15 @@
 using System.Numerics;
+using BOCCHI.Automator.Services;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Mobs;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services.Logging;
 using BOCCHI.Common.Services.Paths;
+using BOCCHI.Services;
 using BOCCHI.Treasure.Hunt;
 using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.Rotation.Services;
 using Ocelot.Config;
 using Ocelot.Chain;
 using Ocelot.Chain.Middleware.Step;
@@ -17,6 +20,40 @@ namespace BOCCHI.Tests;
 
 public class DecisionTests
 {
+    [Fact]
+    public void ReturnDelaysAreDisabled()
+    {
+        Assert.Equal(TimeSpan.Zero, ReturnDelay.Roll(new AutomatorConfig()));
+    }
+
+    [Fact]
+    public void NativeBmrModesKeepTheJobRotationAndUseTheNativeBackend()
+    {
+        AutomatorConfig config = new() { CombatAutorotation = CombatAutorotation.RotationSolverRebornBmrNative };
+        CombatRotationRecipe recipe = CombatAutorotationSetup.ToRecipe(config);
+
+        Assert.Equal(JobRotationBackendKind.RotationSolverReborn, recipe.Job);
+        Assert.Equal(CombatAiKind.BmrNative, recipe.CombatAi);
+        Assert.True(recipe.ManualTargeting);
+    }
+
+    [Fact]
+    public void NativeTargetingUsesThePackCentroidAndPrioritizesDangerousEnemies()
+    {
+        NativeTargetCandidate[] candidates =
+        [
+            new(1, new Vector3(0f, 0f, 0f)),
+            new(2, new Vector3(10f, 0f, 0f)),
+            new(3, new Vector3(100f, 0f, 0f)),
+        ];
+
+        Assert.Equal(1, NativeTargetSelector.Choose(candidates));
+
+        candidates[2] = candidates[2] with { IsDangerous = true };
+        Assert.Equal(2, NativeTargetSelector.Choose(candidates));
+        Assert.Equal(-1, NativeTargetSelector.Choose([]));
+    }
+
     [Fact]
     public void ShortTripsSkipShardsAndKeepTheCallersOptions()
     {
