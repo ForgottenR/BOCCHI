@@ -1,4 +1,5 @@
 using BOCCHI.Common.Data.CriticalEncounters;
+using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Services;
 using Ocelot.Extensions;
 using System.Numerics;
@@ -8,6 +9,8 @@ namespace BOCCHI.Common.Data.Zones;
 public static class NavigationConstants
 {
     public const float ReturnCost = 40f;
+
+    public const float MaxDirectWalkDistance = 80f;
 
     public const float AethernetHopCost = 50f;
 
@@ -205,6 +208,21 @@ public static class NavigationApproach
         float dist = min + rng.NextSingle() * (max - min);
         float angle = rng.NextSingle() * MathF.PI * 2f;
         return center + new Vector3(MathF.Cos(angle) * dist, 0f, MathF.Sin(angle) * dist);
+    }
+
+    public static Vector3 ResolveActivityApproach(Node goal, Vector3 from)
+    {
+        if (goal.Type == NodeType.CriticalEncounter
+            && goal.Metadata is ActivityNodeMetadata { CombatRadius: > 0 } meta)
+        {
+            return GetCriticalEncounterApproachPosition(
+                goal.Position,
+                meta.CombatRadius,
+                meta.AreaShape,
+                meta.StandRadius);
+        }
+
+        return GetEventPosition(goal.Position, from);
     }
 
     public static Vector3 ResolveActivityApproach(

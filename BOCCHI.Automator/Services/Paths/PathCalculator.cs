@@ -14,8 +14,6 @@ using Dalamud.Plugin.Services;
 using Ocelot.Extensions;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Logger;
-using Ocelot.Services.Pathfinding;
-using Path = Ocelot.Services.Pathfinding.Path;
 using System.Numerics;
 
 namespace BOCCHI.Automator.Services.Paths;
@@ -31,7 +29,7 @@ public class PathCalculator
     ICondition conditions,
     CriticalEncounterGeometry geometry,
     IVNavmeshIpc vnav,
-    IPathfinder pathfinder,
+    IZoneNavigator navigator,
     ILogger<PathCalculator> logger
 ) : IPathCalculator
 {
@@ -315,7 +313,8 @@ public class PathCalculator
     // Action state is only safe to read on the framework thread.
     private bool IsReturnPreferredNow(Vector3 from, Vector3 goal, Vector3 camp)
     {
-        if (!MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp))
+        if (from.Distance2D(goal) <= NavigationConstants.MaxDirectWalkDistance
+            || from.Distance2D(camp) <= NavigationConstants.CampRadius)
         {
             return false;
         }
@@ -329,8 +328,8 @@ public class PathCalculator
             logger.Debug(
                 "Return route comparison skipped: frameworkThread={FrameworkThread}, inCombat={InCombat}, canCastSoon={CanCastSoon}",
                 onFrameworkThread,
-                inCombat,
-                canCastSoon);
+                inCombat?.ToString() ?? "unknown",
+                canCastSoon?.ToString() ?? "unknown");
         }
 
         return preferred;
@@ -409,31 +408,7 @@ public class PathCalculator
         float ceStandRadius = 0f,
         IEnumerable<Vector3>? shards = null)
     {
-        bool returnCandidate = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
-        bool returnFirst = returnCandidate;
         Vector3 directApproach = NavigationApproach.ResolveActivityApproach(goal, from, ceCombatRadius, ceShape, ceStandRadius);
-        Vector3 campApproach = NavigationApproach.ResolveActivityApproach(goal, camp, ceCombatRadius, ceShape, ceStandRadius);
-        if (returnCandidate)
-        {
-            Path direct = await pathfinder.Pathfind(new(directApproach) { From = from, AllowFlying = false });
-            Path viaCamp = await pathfinder.Pathfind(new(campApproach) { From = camp, AllowFlying = false });
-            float directCost = direct.Nodes.Count == 0 ? float.PositiveInfinity : direct.Distance;
-            float campCost = viaCamp.Nodes.Count == 0 ? float.PositiveInfinity : viaCamp.Distance + NavigationConstants.ReturnCost;
-            returnFirst = RouteCostDecision.PreferReturn(directCost, campCost);
-            logger.Debug(
-                "Route cost: direct {Direct:F0}y, via camp {Camp:F0}y (return cost {Cost:F0}) -> {Choice}",
-                directCost,
-                campCost,
-                NavigationConstants.ReturnCost,
-                returnFirst ? "Return" : "Direct");
-        }
-        else
-        {
-            logger.Debug("Route cost: direct path (return not eligible)");
-        }
-        PathStep travel = PathStep.Pathfind(
-            returnFirst ? campApproach : directApproach,
-            NavigationConstants.EventArrivalRadius);
-        return returnFirst ? [PathStep.Return(), travel] : [travel];
+        return await navigator.Plan(from, directApproach, preferReturn);
     }
 }

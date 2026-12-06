@@ -33,7 +33,8 @@ Also: knowledge crystal buffs, gold / silver / XP per hour, a pot timer, Forked 
 | Plugin | For |
 |---|---|
 | **vnavmesh** | Walking (required) |
-| **MappingTheRealm** | Travel and aethernet shards (required) |
+| **Lifestream** | Aethernet shards (required) |
+| **MappingTheRealm** | Only needed by Knightshopper, not by BOCCHI navigation |
 | **BossMod** | Targeting and movement in fights |
 | **Wrath Combo** | Your job rotation (or use BossMod's own) |
 | **Knightshopper** | Shopping (optional) |

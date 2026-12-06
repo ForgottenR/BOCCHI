@@ -256,7 +256,12 @@ public class GameBehaviourTests
             null!, null!, null!, null!,
             new AutomatorConfig(),
             null!, null!, null!, null!,
-            StandIn.For<IPathfinder>(),
+            StandIn.For<IZoneNavigator>(navigator => navigator.Answers(
+                "Plan",
+                args => Task.FromResult(new List<PathStep>
+                {
+                    PathStep.Pathfind((Vector3)args[1]!, NavigationConstants.EventArrivalRadius),
+                }))),
             new QuietLog<PathCalculator>());
 
         async Task<float> ToRingCentre(float standRadius) =>

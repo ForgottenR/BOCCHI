@@ -23,7 +23,6 @@ public sealed class MappingTheRealmTrip(
     IVNavmeshIpc vnav,
     IZoneProvider zones,
     ICondition conditions,
-    IGameGui gui,
     ILogger logger)
 {
     public const float SameFloorHeight = 12f;
@@ -115,9 +114,7 @@ public sealed class MappingTheRealmTrip(
 
         if (returnFirst && ShouldReturnFirst(destination))
         {
-            logger.Debug("{Chain}: Return first, then travel to {Pos:F0}", chainName, destination);
-            returning = manager.Manage(ReturnToBaseCamp.Append(chains.Create(returnChainName), zones, conditions, gui, pathfinder, vnav));
-            return;
+            logger.Debug("{Chain}: Return is evaluated by the route planner", chainName);
         }
 
         StartRoute();
@@ -195,7 +192,7 @@ public sealed class MappingTheRealmTrips(
     public const float WidenTo = 15f;
 
     public MappingTheRealmTrip Create(string chainName, float widenTo = WidenTo) =>
-        new(chainName, widenTo, chains, manager, mtr, pathfinder, vnav, zones, conditions, gui, logger);
+        new(chainName, widenTo, chains, manager, mtr, pathfinder, vnav, zones, conditions, logger);
 
     public CampReturnSession CreateCampReturn(string chainPrefix) =>
         new(chainPrefix, Create(chainPrefix + "::Walk"), chains, manager, zones, conditions, gui, pathfinder, vnav);

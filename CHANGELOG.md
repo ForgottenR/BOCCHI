@@ -10,6 +10,9 @@
 - Allow return route planning during ordinary casts such as mounting; actual Return still waits for the cast to finish
 - Log skipped return comparisons explicitly instead of displaying infinity
 
+### Changed
+- Replaced MappingTheRealm activity navigation with ZoneGraph, vnavmesh and explicit Lifestream hops using validated aethernet interaction positions
+
 # 4.4.1.2
 
 ### Fixed
