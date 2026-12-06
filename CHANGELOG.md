@@ -1,3 +1,11 @@
+# 4.4.1.3
+
+### Fixed
+- Compare actual direct and camp return route costs before using Occult Return
+- Recover native combat activity when the session activity is lost
+- Select CE enemies from the current event and arena instead of the EventHandler entry ID
+- Retain native targeting diagnostics for future troubleshooting
+
 # 4.4.1.2
 
 ### Fixed

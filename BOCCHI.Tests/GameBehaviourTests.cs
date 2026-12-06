@@ -25,6 +25,7 @@ using Dalamud.Plugin.Services;
 using Ocelot.Extensions;
 using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Services.Data;
+using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
 using Ocelot.Services.PlayerState;
 using Ocelot.Services.Translation;
@@ -234,18 +235,24 @@ public class GameBehaviourTests
     }
 
     [Fact]
-    public void CriticalEncounterRouteEndsInsideItsRing()
+    public async Task CriticalEncounterRouteEndsInsideItsRing()
     {
         Vector3 from = new(-300, 70, -300);
         Vector3 ce = new(100, 70, 100);
+        PathCalculator calculator = new(
+            null!, null!, null!, null!,
+            new AutomatorConfig(),
+            null!, null!, null!, null!,
+            StandIn.For<IPathfinder>(),
+            new QuietLog<PathCalculator>());
 
-        float ToRingCentre(float standRadius) =>
+        async Task<float> ToRingCentre(float standRadius) =>
             Assert.IsType<Pathfind>(Assert.Single(
-                    PathCalculator.Plan(from, ce, Camp, preferReturn: false, ceCombatRadius: 30f, ceStandRadius: standRadius))
+                    await calculator.Plan(from, ce, Camp, preferReturn: false, ceCombatRadius: 30f, ceStandRadius: standRadius))
                 .PathStepData).destination.Distance2D(ce);
 
-        Assert.InRange(ToRingCentre(0f), 30f * 0.25f - 0.01f, 30f * 0.4f + 0.01f);
-        Assert.InRange(ToRingCentre(8f), 8f * 0.25f - 0.01f, 8f * 0.4f + 0.01f);
+        Assert.InRange(await ToRingCentre(0f), 30f * 0.25f - 0.01f, 30f * 0.4f + 0.01f);
+        Assert.InRange(await ToRingCentre(8f), 8f * 0.25f - 0.01f, 8f * 0.4f + 0.01f);
     }
 
     [Fact]

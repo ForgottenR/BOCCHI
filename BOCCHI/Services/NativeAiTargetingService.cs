@@ -1,4 +1,6 @@
 using BOCCHI.Common.Config;
+using BOCCHI.Common.Data.Goals;
+using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Services;
 using BOCCHI.MobFarmer.Services;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -20,6 +22,7 @@ public sealed class NativeAiTargetingService(
     IMobScanner mobs,
     IObjectTable objects,
     ITargetManager targets,
+    IAutomatorMemory memory,
     ILogger<NativeAiTargetingService> logger
 ) : IOnUpdate
 {
@@ -49,13 +52,7 @@ public sealed class NativeAiTargetingService(
         }
 
         nextTargetAt = DateTime.UtcNow + TargetInterval;
-        IEnumerable<IBattleNpc> source = activity switch
-        {
-            CombatActivity.Fate => fates.GetTargets(),
-            CombatActivity.CriticalEncounter => criticalEncounters.GetTargets(),
-            CombatActivity.MobFarm => mobs.InCombat,
-            _ => [],
-        };
+        IEnumerable<IBattleNpc> source = GetTargets(activity);
         IBattleNpc[] valid = [.. source.Where(npc => npc is { IsDead: false, IsTargetable: true })];
         NativeTargetCandidate[] candidates =
         [
@@ -69,6 +66,33 @@ public sealed class NativeAiTargetingService(
         {
             targets.Target = valid[index];
         }
+    }
+
+    private IEnumerable<IBattleNpc> GetTargets(CombatActivity activity)
+    {
+        IEnumerable<IBattleNpc> current = activity switch
+        {
+            CombatActivity.Fate => fates.GetTargets(),
+            CombatActivity.CriticalEncounter => criticalEncounters.GetTargets(),
+            CombatActivity.MobFarm => mobs.InCombat,
+            _ => [],
+        };
+        if (current.Any())
+        {
+            return current;
+        }
+
+        if (!memory.TryRemember<GoalMemory>(out GoalMemory goal))
+        {
+            return [];
+        }
+
+        return goal.Goal.GoalType switch
+        {
+            FateGoal(var id) => fates.GetTargetsFor(id),
+            CriticalEncounterGoal(var id) => criticalEncounters.GetTargetsFor(id),
+            _ => [],
+        };
     }
 
     private void LogDiagnostics()
