@@ -100,7 +100,7 @@ public class InCombatHandler
             return StatePriority.Never;
         }
 
-        return StatePriority.High;
+        return treasureConfig.FightEnemiesYouCannotOutrun ? StatePriority.High : StatePriority.Never;
     }
 
     private bool IsInGoalActivity() =>

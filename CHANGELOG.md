@@ -1,3 +1,8 @@
+# 4.4.1.2
+
+### Fixed
+- The generic self-defence state now respects Fight enemies you cannot outrun when disabled, without disabling defence at FATE, CE and pot waiting points
+
 # 4.4.1.1
 
 ### Changed
