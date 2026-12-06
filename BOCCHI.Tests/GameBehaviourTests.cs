@@ -71,6 +71,31 @@ public class GameBehaviourTests
     }
 
     [Fact]
+    public void DisabledOutrunFightingDoesNotStartGenericSelfDefence()
+    {
+        AutomatorMemory memory = new();
+        InCombatHandler handler = CombatHandler(
+            memory,
+            () => true,
+            treasureConfig: new TreasureConfig { FightEnemiesYouCannotOutrun = false });
+
+        Assert.Equal(StatePriority.Never, handler.GetScore());
+    }
+
+    [Fact]
+    public void WaitingSpotDefenceStillRunsWithOutrunFightingDisabled()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new WaitingForCriticalEncounterMemory(new CriticalEncounterId(45)));
+        InCombatHandler handler = CombatHandler(
+            memory,
+            () => true,
+            treasureConfig: new TreasureConfig { FightEnemiesYouCannotOutrun = false });
+
+        Assert.Equal(StatePriority.VeryHigh + 1, handler.GetScore());
+    }
+
+    [Fact]
     public void LeavingThePotRingWalksBackOnYourSide()
     {
         System.Numerics.Vector3 pot = new(100f, 0f, 100f);
@@ -249,7 +274,7 @@ public class GameBehaviourTests
         Assert.Equal(0f, scorer.Score(LiveFate(2073)).Value);
     }
 
-    private static InCombatHandler CombatHandler(AutomatorMemory memory, Func<bool> inCombat, CriticalEncounterId? insideCe = null, CriticalEncounter? startableCe = null, bool fillerHuntRunning = false) =>
+    private static InCombatHandler CombatHandler(AutomatorMemory memory, Func<bool> inCombat, CriticalEncounterId? insideCe = null, CriticalEncounter? startableCe = null, bool fillerHuntRunning = false, TreasureConfig? treasureConfig = null) =>
         new(
             StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", StandIn.For<IPlayerCharacter>())),
             StandIn.For<ICondition>(c => c.Answers("get_Item", args => args[0] is ConditionFlag.InCombat && inCombat())),
@@ -258,7 +283,7 @@ public class GameBehaviourTests
             StandIn.For<IPathfinder>(),
             memory,
             null!,
-            new TreasureConfig(),
+            treasureConfig ?? new TreasureConfig(),
             StandIn.For<IStartableCriticalEncounterFinder>(f => f.Answers("FindStartable", startableCe)),
             StandIn.For<ITreasureHunter>(h => h
                 .Answers("get_ManagedByIllegalModeFiller", fillerHuntRunning)
