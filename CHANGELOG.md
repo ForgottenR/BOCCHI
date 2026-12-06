@@ -1,5 +1,8 @@
 # 4.5.0.0
 
+### Fixed
+- The generic self-defence state now respects Fight enemies you cannot outrun when disabled, without disabling defence at FATE, CE and pot waiting points
+
 ### Changed
 - Removed the random wait before returning to an activity
 - Added native BMR AI modes for Wrath Combo and Rotation Solver Reborn, with optional pack-centre targeting
