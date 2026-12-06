@@ -5,6 +5,8 @@
 - Recover native combat activity when the session activity is lost
 - Select CE enemies from the current event and arena instead of the EventHandler entry ID
 - Retain native targeting diagnostics for future troubleshooting
+- Allow return route planning during ordinary casts such as mounting; actual Return still waits for the cast to finish
+- Log skipped return comparisons explicitly instead of displaying infinity
 
 ### Fixed
 - The generic self-defence state now respects Fight enemies you cannot outrun when disabled, without disabling defence at FATE, CE and pot waiting points

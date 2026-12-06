@@ -57,7 +57,7 @@ public class PathCalculator
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        bool preferReturn = IsReturnPreferredNow();
+        bool preferReturn = IsReturnPreferredNow(from, destination, zone.GetStartingPosition());
         float distance = from.Distance2D(destination);
         if (distance <= arrivalRange)
         {
@@ -114,7 +114,6 @@ public class PathCalculator
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        bool preferReturn = IsReturnPreferredNow();
         if (GetGoalPosition(goal, zone) is not { } goalPosition)
         {
             logger.Error("No zone data for {Goal}", goal.GoalType);
@@ -122,6 +121,7 @@ public class PathCalculator
         }
 
         Vector3 pathGoal = goalPosition;
+        bool preferReturn = IsReturnPreferredNow(from, pathGoal, zone.GetStartingPosition());
         Vector3? potPrepositionStandOff = null;
         if (goal.GoalType is FateGoal liveFateGoal
             && fates.Snapshot().FirstOrDefault(f => f.Id.Value == liveFateGoal.id.Value) is { } liveFate)
@@ -313,8 +313,28 @@ public class PathCalculator
     }
 
     // Action state is only safe to read on the framework thread.
-    private bool IsReturnPreferredNow() =>
-        framework.IsInFrameworkUpdateThread && !conditions[ConditionFlag.InCombat] && OccultReturn.CanCastSoon();
+    private bool IsReturnPreferredNow(Vector3 from, Vector3 goal, Vector3 camp)
+    {
+        if (!MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp))
+        {
+            return false;
+        }
+
+        bool onFrameworkThread = framework.IsInFrameworkUpdateThread;
+        bool? inCombat = onFrameworkThread ? conditions[ConditionFlag.InCombat] : null;
+        bool? canCastSoon = onFrameworkThread && inCombat == false ? OccultReturn.CanCastSoon() : null;
+        bool preferred = onFrameworkThread && inCombat == false && canCastSoon == true;
+        if (!preferred)
+        {
+            logger.Debug(
+                "Return route comparison skipped: frameworkThread={FrameworkThread}, inCombat={InCombat}, canCastSoon={CanCastSoon}",
+                onFrameworkThread,
+                inCombat,
+                canCastSoon);
+        }
+
+        return preferred;
+    }
 
     private bool TryResolveCriticalEncounterPathfindTarget(
         Vector3 approach,
@@ -389,26 +409,28 @@ public class PathCalculator
         float ceStandRadius = 0f,
         IEnumerable<Vector3>? shards = null)
     {
-        bool returnFirst = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
+        bool returnCandidate = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
+        bool returnFirst = returnCandidate;
         Vector3 directApproach = NavigationApproach.ResolveActivityApproach(goal, from, ceCombatRadius, ceShape, ceStandRadius);
         Vector3 campApproach = NavigationApproach.ResolveActivityApproach(goal, camp, ceCombatRadius, ceShape, ceStandRadius);
-        float directCost = float.PositiveInfinity;
-        float campCost = float.PositiveInfinity;
-        if (returnFirst)
+        if (returnCandidate)
         {
             Path direct = await pathfinder.Pathfind(new(directApproach) { From = from, AllowFlying = false });
             Path viaCamp = await pathfinder.Pathfind(new(campApproach) { From = camp, AllowFlying = false });
-            directCost = direct.Nodes.Count == 0 ? float.PositiveInfinity : direct.Distance;
-            campCost = viaCamp.Nodes.Count == 0 ? float.PositiveInfinity : viaCamp.Distance + NavigationConstants.ReturnCost;
+            float directCost = direct.Nodes.Count == 0 ? float.PositiveInfinity : direct.Distance;
+            float campCost = viaCamp.Nodes.Count == 0 ? float.PositiveInfinity : viaCamp.Distance + NavigationConstants.ReturnCost;
             returnFirst = RouteCostDecision.PreferReturn(directCost, campCost);
+            logger.Debug(
+                "Route cost: direct {Direct:F0}y, via camp {Camp:F0}y (return cost {Cost:F0}) -> {Choice}",
+                directCost,
+                campCost,
+                NavigationConstants.ReturnCost,
+                returnFirst ? "Return" : "Direct");
         }
-
-        logger.Debug(
-            "Route cost: direct {Direct:F0}y, via camp {Camp:F0}y (return cost {Cost:F0}) -> {Choice}",
-            directCost,
-            campCost,
-            NavigationConstants.ReturnCost,
-            returnFirst ? "Return" : "Direct");
+        else
+        {
+            logger.Debug("Route cost: direct path (return not eligible)");
+        }
         PathStep travel = PathStep.Pathfind(
             returnFirst ? campApproach : directApproach,
             NavigationConstants.EventArrivalRadius);
