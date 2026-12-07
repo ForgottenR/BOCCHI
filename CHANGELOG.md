@@ -10,6 +10,7 @@
 
 ### Fixed
 - The generic self-defence state now respects Fight enemies you cannot outrun when disabled, without disabling defence at FATE, CE and pot waiting points
+- Pot treasure no longer walks to another player's chest and waits there
 
 # 4.4.1.1
 
