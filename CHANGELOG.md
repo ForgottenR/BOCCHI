@@ -1,3 +1,9 @@
+# 4.5.0.0
+
+### Languages
+- BOCCHI now follows Dalamud's language by default. To keep English, pick it under UI → Language.
+- Chat messages, a few menus and the message of the day are now translated too.
+
 # 4.4.1.3
 
 ### Fixed

@@ -1,4 +1,6 @@
 using Ocelot.Config.Renderers.Enum;
+using Ocelot.Extensions;
+using Ocelot.Services.Translation;
 
 namespace BOCCHI.Common.Config;
 
@@ -13,18 +15,12 @@ public enum CombatAutorotation
     RotationSolverRebornBmrNative = 6,
 }
 
-public class CombatAutorotationDisplay : IEnumDisplay<CombatAutorotation>
+public class CombatAutorotationDisplay(ITranslator<CombatAutorotationDisplay> translator) : IEnumDisplay<CombatAutorotation>
 {
-    public string Display(CombatAutorotation value) => value switch
-    {
-        CombatAutorotation.WrathCombo => "Wrath Combo + BOCCHI AI",
-        CombatAutorotation.RotationSolverReborn => "Rotation Solver Reborn + BOCCHI AI",
-        CombatAutorotation.BossMod => "BossMod rotation",
-        CombatAutorotation.BossModReborn => "BossMod Reborn rotation",
-        CombatAutorotation.WrathComboBmrNative => "Wrath Combo + BMR native AI",
-        CombatAutorotation.RotationSolverRebornBmrNative => "Rotation Solver Reborn + BMR native AI",
-        _ => "None",
-    };
+    public string Display(CombatAutorotation value) => Label(translator, value);
+
+    public static string Label(ITranslator translator, CombatAutorotation value) =>
+        translator.T($"config.automator.fields.combat_autorotation.options.{value.ToString().ToSnakeCase()}");
 }
 
 public static class CombatAutorotationExtensions
