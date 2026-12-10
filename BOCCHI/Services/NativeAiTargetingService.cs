@@ -57,9 +57,9 @@ public sealed class NativeAiTargetingService(
         NativeTargetCandidate[] candidates =
         [
             .. valid.Select(npc => new NativeTargetCandidate(
-                npc.NameId,
+                npc.BaseId,
                 npc.Position,
-                npc.NameId is 18146 or 18123)),
+                IsDangerous(npc.BaseId))),
         ];
         int index = NativeTargetSelector.Choose(candidates);
         if (index >= 0)
@@ -67,6 +67,8 @@ public sealed class NativeAiTargetingService(
             targets.Target = valid[index];
         }
     }
+
+    internal static bool IsDangerous(uint baseId) => baseId is 18146 or 18123;
 
     private IEnumerable<IBattleNpc> GetTargets(CombatActivity activity)
     {
@@ -129,7 +131,7 @@ public sealed class NativeAiTargetingService(
     }
 }
 
-internal readonly record struct NativeTargetCandidate(uint NameId, Vector3 Position, bool IsDangerous = false);
+internal readonly record struct NativeTargetCandidate(uint BaseId, Vector3 Position, bool IsDangerous = false);
 
 internal static class NativeTargetSelector
 {
