@@ -1,4 +1,5 @@
 using System.Numerics;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Common.Data.Aethernet;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
@@ -6,6 +7,7 @@ using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Services;
 using BOCCHI.Common.Services.Paths;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using Ocelot.Chain;
 using Ocelot.Ipc.Lifestream;
@@ -51,6 +53,27 @@ public class ZoneNavigationTests
 
         Assert.Equal(103f, eldergrowth.GetInteractPosition().Y);
         Assert.Equal(97.2f, stonemarsh.GetInteractPosition().Y, precision: 1);
+    }
+
+    [Fact]
+    public void BuffZoneUsesItsAuthoredPositionInsteadOfSnappingAway()
+    {
+        SouthHorn zone = new(StandIn.For<IObjectTable>());
+        Vector3 center = zone.GetBuffZone()!.Value.Center;
+
+        Assert.False(PathStepExecutor.ShouldSnapToFloorForDestination(zone, center));
+        Assert.True(PathStepExecutor.ShouldSnapToFloorForDestination(zone, new Vector3(100f, 70f, 100f)));
+    }
+
+    [Fact]
+    public void MissingInteractionTargetDoesNotCountAsSuccess()
+    {
+        Vector3 player = new(843f, 73f, -706f);
+        IGameObject crystal = StandIn.For<IGameObject>(o => o.Answers("Position", new Vector3(835.99f, 75.12f, -709.39f)));
+
+        Assert.False(ZoneNavigator.IsInteractionInRange(player, null, 3.75f));
+        Assert.False(ZoneNavigator.IsInteractionInRange(player, crystal, 3.75f));
+        Assert.True(ZoneNavigator.IsInteractionInRange(crystal.Position, crystal, 3.75f));
     }
 
     private static ZoneNavigator Navigator()

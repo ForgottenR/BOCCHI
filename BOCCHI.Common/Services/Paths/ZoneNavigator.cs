@@ -161,9 +161,7 @@ public class ZoneNavigator(
             logger.Debug("Interaction validation {BaseId}: player={Player:f2}, range={Range}, candidates={Candidates}",
                 baseId, currentPlayer.Position, range, candidates);
 
-            if (target == null
-                || currentPlayer.Position.Distance2D(target.Position) <= range
-                && MathF.Abs(currentPlayer.Position.Y - target.Position.Y) <= 12f)
+            if (IsInteractionInRange(currentPlayer.Position, target, range))
             {
                 return;
             }
@@ -173,7 +171,7 @@ public class ZoneNavigator(
                 throw new InvalidOperationException($"Could not reach interaction range for {baseId}");
             }
 
-            position = target.Position;
+            position = target?.Position ?? position;
             steps = await Plan(
                 currentPlayer.Position,
                 position,
@@ -185,6 +183,11 @@ public class ZoneNavigator(
             }
         }
     }
+
+    internal static bool IsInteractionInRange(Vector3 player, IGameObject? target, float range) =>
+        target != null
+        && player.Distance2D(target.Position) <= range
+        && MathF.Abs(player.Y - target.Position.Y) <= 12f;
 
     private async Task Execute(List<PathStep> steps, CancellationToken token)
     {

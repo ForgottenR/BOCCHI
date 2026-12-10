@@ -10,6 +10,7 @@ using Ocelot.Chain.Recipes;
 using Ocelot.Extensions;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
+using System.Numerics;
 
 namespace BOCCHI.Automator.Services.Paths;
 
@@ -47,18 +48,20 @@ public class PathStepExecutor(
         return manager.Manage(chain);
     }
 
+    internal static bool ShouldSnapToFloorForDestination(IZone zone, Vector3 destination) =>
+        !zone.EnumerateAetherytes().Any(a => destination.Distance2D(a.Position) <= a.GetIdleOuterRadius() + 3f)
+        && (zone.GetBuffZone() is not { } buff || !buff.IsWithinCastRadius2D(destination));
+
     private IChain BuildPathfindChain(Pathfind travel)
     {
         var (destination, range) = travel;
-        bool nearAetheryte = zones.GetZone().EnumerateAetherytes()
-            .Any(a => destination.Distance2D(a.Position) <= a.GetIdleOuterRadius() + 3f);
         float arrivalRange = travel.RetryRange is { } retry && retry > range ? retry : range > 0f ? range : 2f;
 
         return chains.Create($"ZoneNavigator.Pathfind({destination:f2}, {arrivalRange:f2})")
             .Then<PathfindToChain, PathfinderConfig>(new(destination)
             {
                 DistanceThreshold = arrivalRange,
-                ShouldSnapToFloor = !nearAetheryte,
+                ShouldSnapToFloor = ShouldSnapToFloorForDestination(zones.GetZone(), destination),
                 WhileMoving = () => MountWait.TryCastIfNeeded(
                     conditions,
                     objects,
