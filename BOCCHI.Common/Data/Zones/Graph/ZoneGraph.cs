@@ -44,8 +44,8 @@ public class ZoneGraph
     }
 
     /// <summary>
-    ///     True when the cached graph has the camp/teleport/activity wiring Automator needs.
-    ///     Corrupt or half-written early caches fail this and should be rebuilt.
+    ///     True when the cached graph has the basic camp/teleport/activity topology.
+    ///     Activity walk costs are populated on first use.
     /// </summary>
     public bool IsUsableForRouting()
     {
@@ -78,8 +78,7 @@ public class ZoneGraph
             return false;
         }
 
-        // Partial caches softlock specific FATEs/CEs — every activity needs an inbound walk.
-        return activities.All(activity => GetInboundTeleport(activity) != null);
+        return true;
     }
 
     /// <summary>How many FATE/CE nodes have a usable inbound aetheryte walk.</summary>
@@ -104,8 +103,8 @@ public class ZoneGraph
     }
 
     /// <summary>
-    ///     True when every authored FATE/CE for the zone exists in the graph with an inbound teleport.
-    ///     Catches stale caches that are "usable" but missing newer activities.
+    ///     True when every authored FATE/CE for the zone exists in the graph.
+    ///     Walk costs may be populated on first use.
     /// </summary>
     public bool CoversZoneActivities(IZone zone)
     {
@@ -136,7 +135,7 @@ public class ZoneGraph
 
         foreach (int id in expectedIds)
         {
-            if (!byActivityId.TryGetValue(id, out Node? node) || GetInboundTeleport(node) == null)
+            if (!byActivityId.ContainsKey(id))
             {
                 return false;
             }

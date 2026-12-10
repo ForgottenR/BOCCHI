@@ -7,6 +7,7 @@ using BOCCHI.Common.Config.Renderers;
 using BOCCHI.Common.Data.Mobs;
 using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
+using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Data.Zones.Implementations.NorthHorn;
 using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Ipc.EurekaLinker;
@@ -74,6 +75,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
             new Vector4(0.557f, 0.271f, 0.376f, 1f),
             new Vector4(0.941f, 0.616f, 0.729f, 1f)));
         BootstrapOcelotModules(services);
+        ZoneGraphs.Initialize(plugin.GetPluginConfigDirectory());
         BootstrapConfiguration(services, plugin, logger);
 
         services.AddSingleton<TranslationLoader>();
@@ -142,7 +144,9 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
 
         services.AddSingleton<CriticalEncounterGeometry>();
         services.AddSingleton<IActivityNavigation, ActivityNavigation>();
-        services.AddSingleton<IMappingTheRealmIpc, ZoneNavigator>();
+        services.AddSingleton<IZoneNavigator, ZoneNavigator>();
+        services.AddSingleton<IMappingTheRealmIpc>(sp => sp.GetRequiredService<IZoneNavigator>());
+        services.AddSingleton<AethernetTeleportChain>();
         services.AddSingleton<MappingTheRealmTrips>();
         services.AddSingleton<IFieldNoteTracker, FieldNoteTracker>();
 

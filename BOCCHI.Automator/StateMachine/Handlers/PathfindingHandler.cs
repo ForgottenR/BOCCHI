@@ -75,7 +75,7 @@ public class PathfindingHandler
         {
             currentPathTask = null;
             PathStepSoftStop.Cancel(manager);
-            pathfinder.Stop();
+            mtr.Stop();
             return;
         }
 
@@ -343,7 +343,7 @@ public class PathfindingHandler
     private void ReplanAfterPathCancel(string reason)
     {
         logger.Debug("{Reason} — dropping route for replan", reason);
-        pathfinder.Stop();
+        mtr.Stop();
         currentPathTask = null;
         pendingPauseReason = null;
         memory.Forget<GoalPathStepMemory>();
@@ -387,7 +387,7 @@ public class PathfindingHandler
 
         currentPathTask = null;
         pendingPauseReason = null;
-        pathfinder.Stop();
+        mtr.Stop();
     }
 
     private static unsafe void ClearHardAndSoftTarget()

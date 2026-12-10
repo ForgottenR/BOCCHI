@@ -2,7 +2,7 @@ namespace BOCCHI.Common.Data.Zones.Graph.Factory.Steps;
 
 public class AddActivitiesStep : IGraphBuildStep
 {
-    public async Task ExecuteAsync(ZoneGraph graph, GraphConfig config, IZone zone)
+    public Task ExecuteAsync(ZoneGraph graph, GraphConfig config, IZone zone)
     {
         foreach(ActivityData fate in zone.GetNormalFateData())
         {
@@ -49,9 +49,6 @@ public class AddActivitiesStep : IGraphBuildStep
             });
         }
 
-        List<Node> activities = graph.GetActivityNodes().ToList();
-
-        await graph.ConnectToNearestTeleports(activities, config);
-        await graph.ConnectToBaseCamp(activities, config);
+        return Task.CompletedTask;
     }
 }
