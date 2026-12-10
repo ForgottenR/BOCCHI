@@ -84,6 +84,11 @@ public class ApproachingKnowledgeCrystalHandler
         // MTR finds no ground beside this crystal (South Horn, #229), so go to the crystal itself.
         if (distToCrystal > CrystalApproachRange + ArrivalSlack && !trip.IsRunning)
         {
+            if (trip.Arrived)
+            {
+                trip.Cancel();
+            }
+
             trip.Go(closest.Position, CrystalApproachRange, baseId: KnowledgeCrystalData.BaseId);
         }
 
