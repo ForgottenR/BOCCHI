@@ -29,9 +29,12 @@ public class WaitingForCriticalEncounterHandler
     IChainManager manager,
     ICriticalEncounterRepository repo,
     ICriticalEncounterContext context,
-    AutomatorConfig config
+    AutomatorConfig config,
+    Ocelot.Services.Logger.ILogger<WaitingForCriticalEncounterHandler> logger
 ) : ScoreStateHandler<AutomatorState, StatePriority>(AutomatorState.WaitingForCriticalEncounter)
 {
+    private DateTime nextDiagnosticAt;
+
     public override StatePriority GetScore()
     {
         if (!TryGetGoalEncounter(out CriticalEncounter ce))
@@ -44,6 +47,20 @@ public class WaitingForCriticalEncounterHandler
 
         if (ce.IsActive())
         {
+            if (hasWaitLatch && objects.LocalPlayer is { } diagnosticPlayer && DateTime.UtcNow >= nextDiagnosticAt)
+            {
+                nextDiagnosticAt = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+                logger.Debug(
+                    "CE {Id} wait handoff: current={Current}, ready={Ready}, player={Player:f2}, center={Center:f2}, radius={Radius}, enemies={Enemies}",
+                    ce.Id,
+                    context.GetCriticalEncounterId()?.ToString() ?? "none",
+                    CriticalEncounterBattleHandoff.IsReady(ce, context, diagnosticPlayer.Position),
+                    diagnosticPlayer.Position,
+                    ce.RegistrationCenter,
+                    ce.Radius,
+                    context.HasEncounterEnemies(ce.Id));
+            }
+
             if (ShouldHandOffToInCritical(ce))
             {
                 return StatePriority.Never;

@@ -1191,6 +1191,16 @@ public class TreasureHunterService
         IGameObject? present = FindCoffer(step.NodeId);
         if (present != null && !OpenTreasureCofferChain.IsOpenedOrLooted(present))
         {
+            if (walkLiveBindPosition is { } previous && previous.Distance2D(present.Position) > 0.5f)
+            {
+                log.Debug(
+                    "Treasure target moved {NodeId}: object={GameObjectId:X}, previous={Previous:f2}, current={Current:f2}",
+                    step.NodeId,
+                    present.GameObjectId,
+                    previous,
+                    present.Position);
+            }
+
             walkLiveBindPosition = present.Position;
         }
 
