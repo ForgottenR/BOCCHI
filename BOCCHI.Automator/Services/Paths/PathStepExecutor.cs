@@ -66,8 +66,7 @@ public class PathStepExecutor(
                     conditions,
                     objects,
                     destination,
-                    preferredMountId: 0,
-                    inBaseCamp: zones.GetZone().IsInBasecamp()),
+                    preferredMountId: 0),
             });
     }
 }
