@@ -47,6 +47,7 @@ public class ZoneNavigator(
 
         IZone zone = zones.GetZone();
         ZoneGraph graph = await ZoneGraphs.GetGraph(zone, pathfinder, logger);
+        await ZoneGraphs.PrepareGoal(graph, zone, destination, pathfinder, logger);
         Node goal = new()
         {
             Type = NodeType.PotChest,
@@ -122,19 +123,66 @@ public class ZoneNavigator(
 
     public async Task PathToInteractable(uint territory, Vector3 position, uint baseId, float range, CancellationToken token, MovementOptions? options = null)
     {
-        await PathTo(territory, position, token, options);
-        if (range <= 0f || objects.LocalPlayer is not { } player)
+        if (objects.LocalPlayer is not { } player)
         {
             return;
         }
 
-        IGameObject? target = objects
-            .Where(o => o.BaseId == baseId && o.IsTargetable)
-            .OrderBy(o => Vector3.DistanceSquared(o.Position, player.Position))
-            .FirstOrDefault();
-        if (target != null && Vector3.Distance(player.Position, target.Position) > range)
+        List<PathStep> steps = await Plan(
+            player.Position,
+            position,
+            options?.UseAetherytes != false,
+            options?.UseAethernet != false);
+        if (steps.Count == 0)
         {
-            throw new InvalidOperationException($"Could not reach interaction range for {baseId}");
+            throw new InvalidOperationException("No Zone route");
+        }
+
+        for (int correction = 0; ; correction++)
+        {
+            if (range > 0f && steps[^1].PathStepData is Pathfind(var destination, float arrivalRange) && arrivalRange > range)
+            {
+                steps[^1] = PathStep.Pathfind(destination, range);
+            }
+
+            await Execute(steps, token);
+            if (range <= 0f || objects.LocalPlayer is not { } currentPlayer)
+            {
+                return;
+            }
+
+            IGameObject? target = objects
+                .Where(o => o.BaseId == baseId && o.IsTargetable)
+                .OrderBy(o => Vector3.DistanceSquared(o.Position, position))
+                .FirstOrDefault();
+            string candidates = string.Join(" | ", objects
+                .Where(o => o.BaseId == baseId)
+                .Select(o => $"{o.GameObjectId:X8}/{o.ObjectKind}/targetable={o.IsTargetable}/pos={o.Position:f2}/d2={currentPlayer.Position.Distance2D(o.Position):F2}"));
+            logger.Debug("Interaction validation {BaseId}: player={Player:f2}, range={Range}, candidates={Candidates}",
+                baseId, currentPlayer.Position, range, candidates);
+
+            if (target == null
+                || currentPlayer.Position.Distance2D(target.Position) <= range
+                && MathF.Abs(currentPlayer.Position.Y - target.Position.Y) <= 12f)
+            {
+                return;
+            }
+
+            if (correction >= 2)
+            {
+                throw new InvalidOperationException($"Could not reach interaction range for {baseId}");
+            }
+
+            position = target.Position;
+            steps = await Plan(
+                currentPlayer.Position,
+                position,
+                options?.UseAetherytes != false,
+                options?.UseAethernet != false);
+            if (steps.Count == 0)
+            {
+                throw new InvalidOperationException("No Zone route");
+            }
         }
     }
 

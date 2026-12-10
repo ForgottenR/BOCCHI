@@ -212,6 +212,11 @@ public static class NavigationApproach
 
     public static Vector3 ResolveActivityApproach(Node goal, Vector3 from)
     {
+        if (goal.Type == NodeType.PotChest)
+        {
+            return goal.Position;
+        }
+
         if (goal.Type == NodeType.CriticalEncounter
             && goal.Metadata is ActivityNodeMetadata { CombatRadius: > 0 } meta)
         {

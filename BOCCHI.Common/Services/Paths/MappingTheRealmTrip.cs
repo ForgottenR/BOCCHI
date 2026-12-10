@@ -138,6 +138,8 @@ public sealed class MappingTheRealmTrip(
 
     public void Cancel(bool retryObject = false)
     {
+        mtr.Stop();
+
         // Only a real failure counts; after a trip stopped by a hunt or a fight, the next one ended short of the coffer.
         if (Failed && objectId != null && !retryObject && route is not { IsCompletedSuccessfully: true, Result.IsCanceled: true })
         {
