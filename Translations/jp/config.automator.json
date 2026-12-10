@@ -49,7 +49,9 @@
         "wrath_combo": "Wrath Combo + BOCCHI AI",
         "rotation_solver_reborn": "Rotation Solver Reborn + BOCCHI AI",
         "boss_mod": "BossMod のローテーション",
-        "boss_mod_reborn": "BossMod Reborn のローテーション"
+        "boss_mod_reborn": "BossMod Reborn のローテーション",
+        "wrath_combo_bmr_native": "Wrath Combo + BMR native AI",
+        "rotation_solver_reborn_bmr_native": "Rotation Solver Reborn + BMR native AI"
       }
     },
     "disabled_wrath_occult_options": {
