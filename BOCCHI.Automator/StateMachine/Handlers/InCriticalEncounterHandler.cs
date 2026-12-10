@@ -34,8 +34,42 @@ public class InCriticalEncounterHandler
 {
     private readonly MappingTheRealmTrip engage = trips.Create("CriticalEncounter::Engage");
 
+    private DateTime nextDiagnosticAt;
+
     public override StatePriority GetScore()
     {
+        if (memory.TryRemember<GoalMemory>(out GoalMemory diagnosticGoal)
+            && diagnosticGoal.Goal.GoalType is CriticalEncounterGoal diagnosticCe
+            && objects.LocalPlayer is { } diagnosticPlayer
+            && DateTime.UtcNow >= nextDiagnosticAt)
+        {
+            nextDiagnosticAt = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            CriticalEncounter? active = repo.SnapshotWithoutForkedTower().FirstOrDefault(c => c.Id == diagnosticCe.id && c.IsActive());
+            if (active != null)
+            {
+                logger.Debug(
+                    "CE {Id} combat gate: current={Current}, player={Player:f2}, center={Center:f2}, radius={Radius}, inWait={InWait}, inRegistration={InRegistration}, enemies={Enemies}, waitLatch={WaitLatch}, suspended={Suspended}",
+                    active.Id,
+                    context.GetCriticalEncounterId()?.ToString() ?? "none",
+                    diagnosticPlayer.Position,
+                    active.RegistrationCenter,
+                    active.Radius,
+                    NavigationConstants.IsInsideCriticalEncounterWaitArea(
+                        active.RegistrationCenter,
+                        NavigationConstants.CriticalEncounterRedRadius(active.Radius, active.AreaShape),
+                        active.AreaShape,
+                        diagnosticPlayer.Position),
+                    NavigationConstants.IsInsideCriticalEncounterRegistrationArea(
+                        active.RegistrationCenter,
+                        active.Radius,
+                        active.AreaShape,
+                        diagnosticPlayer.Position),
+                    context.HasEncounterEnemies(active.Id),
+                    memory.TryRemember<WaitingForCriticalEncounterMemory>(out WaitingForCriticalEncounterMemory _),
+                    memory.TryRemember<SuspendTravelForActivityMemory>(out SuspendTravelForActivityMemory _));
+            }
+        }
+
         if (!memory.TryRemember<GoalMemory>(out GoalMemory goal)
             || goal.Goal.GoalType is not CriticalEncounterGoal ceGoal)
         {
