@@ -7,6 +7,8 @@ using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Services;
 using BOCCHI.Common.Services.Paths;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using Ocelot.Chain;
@@ -74,6 +76,18 @@ public class ZoneNavigationTests
         Assert.False(ZoneNavigator.IsInteractionInRange(player, null, 3.75f));
         Assert.False(ZoneNavigator.IsInteractionInRange(player, crystal, 3.75f));
         Assert.True(ZoneNavigator.IsInteractionInRange(crystal.Position, crystal, 3.75f));
+    }
+
+    [Fact]
+    public void LongTripsCanMountFromCampButShortBuffWalksCannot()
+    {
+        Vector3 playerPosition = new(839.23f, 72.75f, -706.88f);
+        IPlayerCharacter player = StandIn.For<IPlayerCharacter>(p => p.Answers("Position", playerPosition));
+        IObjectTable objects = StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", player));
+        ICondition conditions = StandIn.For<ICondition>();
+
+        Assert.False(MountWait.ShouldSkip(conditions, objects, new Vector3(617.09f, 66.55f, -703.88f)));
+        Assert.True(MountWait.ShouldSkip(conditions, objects, new Vector3(835.99f, 75.12f, -709.39f)));
     }
 
     private static ZoneNavigator Navigator()

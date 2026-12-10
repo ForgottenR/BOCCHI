@@ -16,14 +16,13 @@ public static class MountWait
 
     private static readonly TimeSpan TryCastInterval = TimeSpan.FromMilliseconds(750);
 
-    private static bool ShouldSkip(
+    internal static bool ShouldSkip(
         ICondition conditions,
         IObjectTable objects,
         Vector3 destination,
-        bool autoMountEnabled = true,
-        bool inBaseCamp = false)
+        bool autoMountEnabled = true)
     {
-        if (!autoMountEnabled || inBaseCamp)
+        if (!autoMountEnabled)
         {
             return true;
         }
@@ -88,16 +87,15 @@ public static class MountWait
         }
     }
 
-    /// <summary>Cast mount while pathing if far enough, not in base camp, and not already mounted.</summary>
+    /// <summary>Cast mount while pathing if far enough and not already mounted.</summary>
     public static void TryCastIfNeeded(
         ICondition conditions,
         IObjectTable objects,
         Vector3 destination,
         bool autoMountEnabled = true,
-        uint preferredMountId = 0,
-        bool inBaseCamp = false)
+        uint preferredMountId = 0)
     {
-        if (ShouldSkip(conditions, objects, destination, autoMountEnabled, inBaseCamp))
+        if (ShouldSkip(conditions, objects, destination, autoMountEnabled))
         {
             return;
         }
