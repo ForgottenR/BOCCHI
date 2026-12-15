@@ -32,6 +32,7 @@ public sealed class DailyRoutinesInstanceTravel(
 
     private DateTimeOffset nextEntryCheck;
     private bool entryReady;
+    private string? lastEntryReadiness;
 
     public bool EntryReady
     {
@@ -47,7 +48,8 @@ public sealed class DailyRoutinesInstanceTravel(
             bool talk = EnsureModule(AutoTalkSkip);
             bool entry = EnsureModule(FieldEntryCommand);
             bool commence = EnsureModule(AutoCommenceDuty);
-            entryReady = talk && entry && commence && HasCommand("/pdrfe");
+            entryReady = HasCommand("/pdrfe");
+            LogEntryReadiness(talk, entry, commence);
             return entryReady;
         }
     }
@@ -97,6 +99,23 @@ public sealed class DailyRoutinesInstanceTravel(
         }
     }
 
+    private void LogEntryReadiness(bool talk, bool entry, bool commence)
+    {
+        string readiness = $"{talk}/{entry}/{commence}/{entryReady}";
+        if (readiness == lastEntryReadiness)
+        {
+            return;
+        }
+
+        lastEntryReadiness = readiness;
+        logger.Info(
+            "Instance entry readiness: AutoTalkSkip={Talk}, FieldEntryCommand={Entry}, AutoCommenceDuty={Commence}, /pdrfe={Command}",
+            talk,
+            entry,
+            commence,
+            entryReady);
+    }
+
     private bool EnsureModule(string name)
     {
         bool? state = ModuleState(name);
@@ -105,12 +124,8 @@ public sealed class DailyRoutinesInstanceTravel(
             return true;
         }
 
-        if (state == false)
-        {
-            RequestModule(name);
-        }
-
-        return false;
+        RequestModule(name);
+        return ModuleState(name) == true;
     }
 
     private bool? ModuleState(string name)
