@@ -1,0 +1,479 @@
+using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.InstanceRotation;
+using BOCCHI.Buff.Services;
+using BOCCHI.Common.Config;
+using BOCCHI.Common.Data.Fates;
+using BOCCHI.Common.Data.Goals;
+using BOCCHI.Common.Data.StateMemory;
+using BOCCHI.Common.Data.SupportJobs;
+using BOCCHI.Common.Data.Zones;
+using BOCCHI.Common.Services;
+using BOCCHI.Treasure.Services;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Plugin.Services;
+using Ocelot.Services.Translation;
+using Ocelot.Windows;
+using Xunit;
+
+namespace BOCCHI.Tests;
+
+public class InstanceRotationTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void FullRotationWaitsForEntryReadinessAndResumesMonitoring()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start, Frame(remaining: Minutes(90)), settings));
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+
+        Assert.Equal(InstanceRotationAction.Suspend, machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings));
+        Assert.Equal(InstanceRotationAction.Leave, machine.Update(Start.AddSeconds(2), Frame(), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(3), Frame(), settings));
+        Assert.Equal(1, machine.LeaveAttempts);
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(4), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationState.Cooldown, machine.State);
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(18), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(19), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationState.Entering, machine.State);
+
+        Assert.Equal(InstanceRotationAction.Enter, machine.Update(Start.AddSeconds(20), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(21), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(1, machine.EntryAttempts);
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(22), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationState.AwaitingReady, machine.State);
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(23), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationAction.Resume, machine.Update(Start.AddSeconds(26), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+        Assert.Equal(InstanceRotationTrigger.None, machine.Trigger);
+        Assert.Equal(1252u, machine.TargetTerritory);
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(27), Frame(remaining: Minutes(180)), settings));
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
+    public void TimeTriggerWaitsUntilAutomationIsQuiescent()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(30), Frame(), settings));
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+        Assert.Equal(InstanceRotationAction.Suspend, machine.Update(Start.AddSeconds(45), Frame(canSuspend: true), settings));
+        Assert.Equal(InstanceRotationTrigger.StayTimeElapsed, machine.Trigger);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(181)]
+    public void MissingOrInvalidDutyTimeDoesNotTriggerRotation(int? minutes)
+    {
+        InstanceRotationStateMachine machine = new();
+        TimeSpan? remaining = minutes is { } value ? TimeSpan.FromMinutes(value) : null;
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start, Frame(remaining: remaining), Settings()));
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
+    public void StayBoundaryIsInclusive()
+    {
+        Assert.True(InstanceRotationTiming.HasStayDurationElapsed(Minutes(90), Minutes(90)));
+        TimeSpan justBeforeBoundary = Minutes(90).Add(TimeSpan.FromTicks(1));
+        Assert.False(
+            InstanceRotationTiming.HasStayDurationElapsed(justBeforeBoundary, Minutes(90)),
+            $"remaining={justBeforeBoundary.Ticks}, stay={Minutes(90).Ticks}, duration={InstanceRotationTiming.OccultCrescentDuration.Ticks}");
+        Assert.False(InstanceRotationTiming.HasStayDurationElapsed(null, Minutes(90)));
+        Assert.False(InstanceRotationTiming.HasStayDurationElapsed(TimeSpan.Zero, Minutes(90)));
+        Assert.False(InstanceRotationTiming.HasStayDurationElapsed(Minutes(181), Minutes(90)));
+    }
+
+    [Fact]
+    public void LowPopulationRequiresTwoDistinctSamples()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true);
+        InstancePopulationSample first = new(8, 1);
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start, Frame(remaining: Minutes(180), population: first), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(5), Frame(remaining: Minutes(180), population: first), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(10), Frame(remaining: Minutes(180), population: new InstancePopulationSample(12, 2)), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(15), Frame(remaining: Minutes(180), population: new InstancePopulationSample(8, 3)), settings));
+        Assert.Equal(InstanceRotationAction.None,
+            machine.Update(Start.AddSeconds(20), Frame(remaining: Minutes(180), population: new InstancePopulationSample(8, 4)), settings));
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+        Assert.Equal(InstanceRotationTrigger.PopulationLow, machine.Trigger);
+    }
+
+    [Fact]
+    public void FailedExitRetriesThreeTimesBeforeCancelling()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings);
+
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            DateTimeOffset at = Start.AddSeconds(1 + (attempt - 1) * 45);
+            Assert.Equal(InstanceRotationAction.Leave, machine.Update(at, Frame(), settings));
+            Assert.Equal(attempt, machine.LeaveAttempts);
+            Assert.Equal(InstanceRotationAction.None, machine.Update(at.AddSeconds(1), Frame(), settings));
+        }
+
+        Assert.Equal(InstanceRotationAction.Cancel, machine.Update(Start.AddSeconds(136), Frame(), settings));
+        Assert.Equal(InstanceRotationState.Failed, machine.State);
+        Assert.Equal("exit_timeout", machine.FailureReason);
+    }
+
+    [Fact]
+    public void FailedEntryRetriesThreeTimesBeforeCancelling()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings);
+        machine.Update(Start.AddSeconds(1), Frame(), settings);
+        machine.Update(Start.AddSeconds(2), Frame(inOccult: false, territory: 0), settings);
+        machine.Update(Start.AddSeconds(17), Frame(inOccult: false, territory: 0), settings);
+
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            DateTimeOffset at = Start.AddSeconds(17 + (attempt - 1) * 120);
+            Assert.Equal(InstanceRotationAction.Enter, machine.Update(at, Frame(inOccult: false, territory: 0), settings));
+            Assert.Equal(attempt, machine.EntryAttempts);
+            Assert.Equal(InstanceRotationAction.None, machine.Update(at.AddSeconds(1), Frame(inOccult: false, territory: 0), settings));
+        }
+
+        Assert.Equal(InstanceRotationAction.Cancel, machine.Update(Start.AddSeconds(377), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal("entry_timeout", machine.FailureReason);
+    }
+
+    [Fact]
+    public void DisablingRotationResetsTheWholeFlow()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings);
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(2), Frame(active: false), settings));
+        Assert.Equal(InstanceRotationState.Idle, machine.State);
+        Assert.Equal(0u, machine.TargetTerritory);
+    }
+
+    [Fact]
+    public void DutyTimerParserAcceptsGameTextAndRejectsInvalidValues()
+    {
+        Assert.True(InstanceDutyTimer.TryParse("\uE0BB 153:02", out TimeSpan remaining));
+        Assert.Equal(TimeSpan.FromMinutes(153) + TimeSpan.FromSeconds(2), remaining);
+        Assert.False(InstanceDutyTimer.TryParse("153:60", out _));
+        Assert.False(InstanceDutyTimer.TryParse("181:00", out _));
+        Assert.False(InstanceDutyTimer.TryParse("00:00", out _));
+        Assert.False(InstanceDutyTimer.TryParse(null, out _));
+    }
+
+    [Fact]
+    public void RotationReadinessRejectsPendingWorkAndRunningHunts()
+    {
+        AutomatorMemory memory = new();
+        bool hunterRunning = false;
+        ITreasureHunter hunter = StandIn.For<ITreasureHunter>(h => h.Answers("get_Running", _ => hunterRunning));
+        InstanceRotationReadiness readiness = new(
+            memory,
+            new InstanceRotationRequest(),
+            StandIn.For<ICondition>(),
+            StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", StandIn.For<IPlayerCharacter>())),
+            () => hunter,
+            StandIn.For<IBuffRunner>(),
+            StandIn.For<IFateContext>(),
+            StandIn.For<ICriticalEncounterContext>());
+
+        Assert.True(readiness.CanSuspend(AutomatorState.Idle));
+        memory.TryAdd(new GoalMemory(StandIn.For<IGoal>()));
+        Assert.False(readiness.CanSuspend(AutomatorState.Idle));
+        memory.Forget<GoalMemory>();
+        memory.TryAdd<WaitingForPotFateMemory>();
+        Assert.False(readiness.CanSuspend(AutomatorState.Idle));
+        memory.Forget<WaitingForPotFateMemory>();
+        hunterRunning = true;
+        Assert.False(readiness.CanSuspend(AutomatorState.Idle));
+        Assert.Equal("treasure hunt active", readiness.GetBlockReason(AutomatorState.Idle));
+    }
+
+    [Fact]
+    public void PausedManagedHuntYieldsOnlyToAPendingRotationAndIsStoppedBeforeTravel()
+    {
+        bool running = true;
+        bool managed = true;
+        int toggles = 0;
+        ITreasureHunter hunter = StandIn.For<ITreasureHunter>(h => h
+            .Answers("get_Running", _ => running)
+            .Answers("get_Paused", true)
+            .Answers("get_ManagedByIllegalModeFiller", _ => managed)
+            .Answers("Toggle", _ => toggles++));
+        InstanceRotationRequest request = new();
+
+        Assert.True(InstanceRotationDrain.HuntBlocks(hunter, request.IsPending));
+        request.IsPending = true;
+        Assert.False(InstanceRotationDrain.HuntBlocks(hunter, request.IsPending));
+        Assert.True(InstanceRotationDrain.StopPausedManagedHunt(hunter));
+        Assert.Equal(1, toggles);
+
+        managed = false;
+        Assert.True(InstanceRotationDrain.HuntBlocks(hunter, request.IsPending));
+        running = false;
+        Assert.False(InstanceRotationDrain.StopPausedManagedHunt(hunter));
+        Assert.Equal(1, toggles);
+    }
+
+    [Fact]
+    public void ServiceRaisesTheDrainRequestOnlyWhileWaitingForQuiescence()
+    {
+        (InstanceRotationService service, FakeRuntime runtime, InstanceRotationRequest request) = Service();
+        runtime.Frame = Frame(remaining: Minutes(90), canSuspend: false);
+
+        service.Update();
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, service.State);
+        Assert.True(request.IsPending);
+
+        runtime.Frame = runtime.Frame with { CanSuspend = true };
+        service.Update();
+        Assert.Equal(InstanceRotationState.Leaving, service.State);
+        Assert.False(request.IsPending);
+    }
+
+    [Fact]
+    public void ServiceDispatchesLeaveOnceAndPreservesTheModeUntilTravel()
+    {
+        (InstanceRotationService service, FakeRuntime runtime, _) = Service();
+
+        service.Update();
+        service.Update();
+        service.Update();
+        service.Update();
+
+        Assert.Equal(1, runtime.Suspends);
+        Assert.Equal(1, runtime.Leaves);
+        Assert.Equal(0, runtime.Cancels);
+        Assert.True(runtime.Frame.IllegalModeActive);
+        Assert.Equal(InstanceRotationState.Leaving, service.State);
+    }
+
+    [Fact]
+    public void ServiceCancelsWhenTheLeaveCommandIsUnavailable()
+    {
+        (InstanceRotationService service, FakeRuntime runtime, _) = Service();
+        runtime.LeaveAccepted = false;
+
+        service.Update();
+        service.Update();
+        service.Update();
+
+        Assert.Equal(1, runtime.Cancels);
+        Assert.False(runtime.Frame.IllegalModeActive);
+        Assert.Equal(InstanceRotationState.Failed, service.State);
+        Assert.Equal("exit_unavailable", service.FailureReason);
+
+        service.Update();
+        Assert.Equal(InstanceRotationState.Idle, service.State);
+        Assert.Equal(1, runtime.Leaves);
+    }
+
+    [Fact]
+    public void DisablingRotationDuringTravelCancelsTheSuspension()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings);
+
+        Assert.Equal(InstanceRotationAction.Cancel, machine.Update(Start.AddSeconds(2), Frame(), settings with { Enabled = false }));
+        Assert.Equal(InstanceRotationState.Idle, machine.State);
+    }
+
+    [Fact]
+    public void MissingEntryDependenciesFailWithoutDispatchingCommands()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+        machine.Update(Start, Frame(remaining: Minutes(90)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(canSuspend: true), settings);
+        machine.Update(Start.AddSeconds(1), Frame(), settings);
+        machine.Update(Start.AddSeconds(2), Frame(inOccult: false, territory: 0), settings);
+        machine.Update(Start.AddSeconds(17), Frame(inOccult: false, territory: 0), settings);
+
+        Assert.Equal(InstanceRotationAction.None,
+            machine.Update(Start.AddSeconds(18), Frame(inOccult: false, territory: 0, entryReady: false), settings));
+        Assert.Equal(InstanceRotationAction.Cancel,
+            machine.Update(Start.AddSeconds(137), Frame(inOccult: false, territory: 0, entryReady: false), settings));
+        Assert.Equal(0, machine.EntryAttempts);
+        Assert.Equal("entry_timeout", machine.FailureReason);
+    }
+
+    [Fact]
+    public void ANewRunClearsThePreviousFailure()
+    {
+        (InstanceRotationService service, FakeRuntime runtime, _) = Service();
+        runtime.LeaveAccepted = false;
+        service.Update();
+        service.Update();
+        service.Update();
+        service.Update();
+        Assert.Equal("exit_unavailable", service.FailureReason);
+
+        runtime.Frame = Frame(remaining: Minutes(180));
+        service.Update();
+
+        Assert.Null(service.FailureReason);
+        Assert.Equal(InstanceRotationState.Monitoring, service.State);
+        Assert.Equal(1, runtime.Cancels);
+    }
+
+    [Fact]
+    public void PendingRotationDrainsTheManagedFillerWithoutStartingMoreWork()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new AutomaticTreasureSurveyMemory { PendingMapHunt = true });
+        InstanceRotationRequest request = new() { IsPending = true };
+        bool paused = false;
+        int pauses = 0;
+        int starts = 0;
+        int treasureResumes = 0;
+        ITreasureHunter hunter = StandIn.For<ITreasureHunter>(h => h
+            .Answers("get_Running", true)
+            .Answers("get_Paused", _ => paused)
+            .Answers("get_ManagedByIllegalModeFiller", true)
+            .Answers("Pause", _ =>
+            {
+                paused = true;
+                pauses++;
+                return null;
+            })
+            .Answers("StartManaged", _ => starts++));
+        IAutomator automator = StandIn.For<IAutomator>(a => a
+            .Answers("SetSuspendedForTreasure", _ => treasureResumes++));
+        IZone zone = StandIn.For<IZone>(z => z.Answers("IsOccultCrescentZone", true));
+        IllegalModeTreasureFillerService filler = new(
+            automator,
+            StandIn.For<IAutomatorContext>(c => c.Answers("get_IsIllegalMode", true)),
+            memory,
+            hunter,
+            StandIn.For<ITreasureTracker>(),
+            StandIn.For<ISupportJobFactory>(),
+            StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
+            StandIn.For<IPotCycleTracker>(),
+            StandIn.For<IFateRepository>(),
+            StandIn.For<IIllegalModeStartableActivityProbe>(),
+            StandIn.For<ICondition>(),
+            StandIn.For<IObjectTable>(),
+            new AutomatorConfig { EnableAutomaticTreasureHuntDuringIllegalMode = true },
+            request,
+            new FatesConfig(),
+            new PotsConfig(),
+            new TreasureConfig(),
+            new QuietLog<IllegalModeTreasureFillerService>());
+
+        filler.Update();
+
+        Assert.Equal(1, pauses);
+        Assert.Equal(1, treasureResumes);
+        Assert.Equal(0, starts);
+        Assert.False(memory.TryRemember<AutomaticTreasureSurveyMemory>(out _));
+    }
+
+    private static (InstanceRotationService Service, FakeRuntime Runtime, InstanceRotationRequest Request) Service()
+    {
+        FakeRuntime runtime = new()
+        {
+            Frame = Frame(remaining: Minutes(90), canSuspend: true),
+        };
+        AutomatorConfig config = new()
+        {
+            AutoRotateInstance = true,
+            InstanceStayMinutes = 90,
+        };
+        ITranslator<MainWindow> translator = StandIn.For<ITranslator<MainWindow>>(
+            t => t.Answers("T", args => args[0] as string ?? string.Empty));
+        InstanceRotationRequest request = new();
+        InstanceRotationService service = new(
+            runtime,
+            request,
+            config,
+            StandIn.For<IChatGui>(),
+            new UIConfig(),
+            translator,
+            new QuietLog<InstanceRotationService>());
+        return (service, runtime, request);
+    }
+
+    private static InstanceRotationSettings Settings(bool rotateWhenLow = false) =>
+        new(true, Minutes(90), rotateWhenLow, 10);
+
+    private static TimeSpan Minutes(int value) => TimeSpan.FromMinutes(value);
+
+    private static InstanceRotationFrame Frame(
+        bool active = true,
+        bool inOccult = true,
+        uint territory = 1252,
+        bool betweenAreas = false,
+        bool canSuspend = false,
+        bool ready = false,
+        bool entryReady = true,
+        TimeSpan? remaining = null,
+        InstancePopulationSample? population = null) =>
+        new(active, inOccult, territory, betweenAreas, canSuspend, ready, entryReady, remaining, population);
+
+    private sealed class FakeRuntime : IInstanceRotationRuntime
+    {
+        public InstanceRotationFrame Frame { get; set; }
+
+        public int Suspends { get; private set; }
+
+        public int Resumes { get; private set; }
+
+        public int Cancels { get; private set; }
+
+        public int Leaves { get; private set; }
+
+        public int Entries { get; private set; }
+
+        public bool LeaveAccepted { get; set; } = true;
+
+        public bool EntryAccepted { get; set; } = true;
+
+        public InstanceRotationFrame ReadFrame() => Frame;
+
+        public void SuspendForInstanceRotation() => Suspends++;
+
+        public void ResumeFromInstanceRotation() => Resumes++;
+
+        public void CancelInstanceRotation()
+        {
+            Cancels++;
+            Frame = Frame with { IllegalModeActive = false };
+        }
+
+        public bool TryLeave(out string detail)
+        {
+            Leaves++;
+            detail = "leave";
+            return LeaveAccepted;
+        }
+
+        public bool TryEnter(uint territoryId, out string detail)
+        {
+            Entries++;
+            detail = "enter";
+            return EntryAccepted;
+        }
+    }
+}

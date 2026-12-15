@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Automator.Services.PotTreasure;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -50,6 +51,7 @@ public class Automator
     PotChestLocationSyncService potChests,
     ITranslator<MainWindow> translator,
     IMappingTheRealmIpc mtr,
+    IInstanceRotationReadiness rotationReadiness,
     ILogger<Automator> logger
 ) : IAutomator, IOnUpdate, IOnStop
 {
@@ -73,14 +75,39 @@ public class Automator
 
     public bool SuspendedForShopping { get; private set; }
 
+    public bool SuspendedForInstanceRotation { get; private set; }
+
+    public bool CanSuspendForInstanceRotation =>
+        context.IsIllegalMode
+        && !SuspendedForTreasure
+        && !SuspendedForShopping
+        && !SuspendedForInstanceRotation
+        && rotationReadiness.CanSuspend(StateMachine.State);
+
+    public string? InstanceRotationBlockReason
+    {
+        get
+        {
+            if (!context.IsIllegalMode) return "Illegal Mode inactive";
+            if (SuspendedForTreasure) return "suspended for treasure";
+            if (SuspendedForShopping) return "shopping";
+            if (SuspendedForInstanceRotation) return "instance rotation already owns automation";
+            return rotationReadiness.GetBlockReason(StateMachine.State);
+        }
+    }
+
     public AutomatorState? CurrentState =>
-        IsActive && !SuspendedForTreasure && !SuspendedForShopping ? StateMachine.State : null;
+        IsActive && !SuspendedForTreasure && !SuspendedForShopping && !SuspendedForInstanceRotation ? StateMachine.State : null;
 
     private AutomatorState? lastLoggedState;
 
     private bool wasInsideForkedTower;
 
-    public void OnStop() => StopAutomation();
+    public void OnStop()
+    {
+        SuspendedForInstanceRotation = false;
+        StopAutomation();
+    }
 
     public void SetSuspendedForTreasure(bool suspended)
     {
@@ -136,6 +163,45 @@ public class Automator
     public void SoftStopPathfinding()
     {
         PathStepSoftStop.Stop(manager, pathfinder, vnav);
+    }
+
+    public void SuspendForInstanceRotation()
+    {
+        if (!context.IsIllegalMode || SuspendedForInstanceRotation)
+        {
+            return;
+        }
+
+        StopAutomation();
+        SuspendedForInstanceRotation = true;
+    }
+
+    public void ResumeFromInstanceRotation()
+    {
+        if (!SuspendedForInstanceRotation)
+        {
+            return;
+        }
+
+        SuspendedForInstanceRotation = false;
+        if (context.IsIllegalMode && zones.GetZone().IsOccultCrescentZone())
+        {
+            ApplyRunModeSideEffects(turningOn: true);
+        }
+    }
+
+    public void CancelInstanceRotation()
+    {
+        if (!SuspendedForInstanceRotation && !context.IsIllegalMode)
+        {
+            return;
+        }
+
+        SuspendedForInstanceRotation = false;
+        if (context.IsIllegalMode)
+        {
+            Toggle();
+        }
     }
 
     // Every route needs vnavmesh and Lifestream; without them a mode starts and then never moves.
@@ -232,6 +298,7 @@ public class Automator
         {
             SuspendedForTreasure = false;
             SuspendedForShopping = false;
+            SuspendedForInstanceRotation = false;
             StopAutomation();
             return;
         }
@@ -281,7 +348,7 @@ public class Automator
 
     public void Render()
     {
-        if (!IsActive || SuspendedForTreasure || SuspendedForShopping)
+        if (!IsActive || SuspendedForTreasure || SuspendedForShopping || SuspendedForInstanceRotation)
         {
             return;
         }
@@ -296,7 +363,7 @@ public class Automator
         bool justEnteredTower = insideTower && !wasInsideForkedTower;
         wasInsideForkedTower = insideTower;
 
-        if (!IsActive)
+        if (!IsActive || SuspendedForInstanceRotation)
         {
             return;
         }

@@ -8,9 +8,26 @@
     "triage": "다른 유저 부활",
     "treasure": "보물",
     "repair": "수리",
-    "death": "전투 불능이 됐을 때"
+    "death": "전투 불능이 됐을 때",
+    "instance_rotation": "인스턴스 순환"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "인스턴스 자동 순환",
+      "tooltip": "체류 시간 또는 인원 조건이 충족되면 현재 자동화 작업이 끝날 때까지 기다린 후 같은 남부/북부 지역을 나갔다가 다시 입장하고 자동 모드를 재개합니다. DailyRoutines로 입장하며 필요한 모듈을 자동으로 활성화합니다."
+    },
+    "instance_stay_minutes": {
+      "label": "인스턴스 체류 시간(분)",
+      "tooltip": "게임의 실제 3시간 임무 타이머를 사용합니다. 돌발, 비상 조우, 전투, 이동 또는 다른 자동화 작업이 없을 때 순환을 시작합니다."
+    },
+    "rotate_when_population_low": {
+      "label": "인원이 적으면 순환",
+      "tooltip": "서버 구성원 목록의 인원이 설정값보다 적은 상태가 연속 두 번 확인되면 순환합니다."
+    },
+    "minimum_instance_population": {
+      "label": "최소 인스턴스 인원",
+      "tooltip": "주변 플레이어 수가 아니라 서버 구성원 목록의 인원이 이 값보다 적을 때 순환합니다."
+    },
     "should_do_fates": {
       "label": "돌발 수행"
     },

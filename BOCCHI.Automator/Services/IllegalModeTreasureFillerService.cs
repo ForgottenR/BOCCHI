@@ -1,4 +1,5 @@
 using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
 using BOCCHI.Common.Data.Goals;
@@ -31,6 +32,7 @@ public class IllegalModeTreasureFillerService
     ICondition conditions,
     IObjectTable objects,
     AutomatorConfig automatorConfig,
+    InstanceRotationRequest rotationRequest,
     FatesConfig fatesConfig,
     PotsConfig potsConfig,
     TreasureConfig treasureConfig,
@@ -69,7 +71,7 @@ public class IllegalModeTreasureFillerService
             return;
         }
 
-        if (automator.SuspendedForShopping)
+        if (automator.SuspendedForShopping || automator.SuspendedForInstanceRotation)
         {
             return;
         }
@@ -83,6 +85,12 @@ public class IllegalModeTreasureFillerService
         if (!zones.GetZone().IsOccultCrescentZone())
         {
             ResetSession();
+            return;
+        }
+
+        if (rotationRequest.IsPending)
+        {
+            DrainForInstanceRotation();
             return;
         }
 
@@ -813,6 +821,24 @@ public class IllegalModeTreasureFillerService
             hunter.Pause();
             logger.Debug("Illegal Mode: paused treasure hunt for CE/FATE activity");
         }
+    }
+
+    private void DrainForInstanceRotation()
+    {
+        if (hunter.ManagedByIllegalModeFiller && hunter.Running)
+        {
+            PauseHuntForYield("instance rotation");
+        }
+        else
+        {
+            automator.SetSuspendedForTreasure(false);
+        }
+
+        StopDefendingHunt();
+        memory.Forget<AutomaticTreasureSurveyMemory>();
+        hadPrimaryActivity = false;
+        hadFillerHunt = false;
+        potFatePrimary = null;
     }
 
     private void ResetSession()
