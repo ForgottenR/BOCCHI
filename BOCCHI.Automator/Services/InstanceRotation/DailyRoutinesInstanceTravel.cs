@@ -38,6 +38,11 @@ public sealed class DailyRoutinesInstanceTravel(
     {
         get
         {
+            if (entryReady && HasCommand("/pdrfe"))
+            {
+                return true;
+            }
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
             if (now < nextEntryCheck)
             {

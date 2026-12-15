@@ -3,16 +3,19 @@ namespace BOCCHI.Automator.Services.InstanceRotation;
 public sealed class InstanceRotationStateMachine
 {
     public static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(45);
-    public static readonly TimeSpan ReentryCooldown = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan ReentryCooldown = TimeSpan.Zero;
     public static readonly TimeSpan EntryTimeout = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan ReadyTimeout = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan ReadySettleTime = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan PopulationRotationInitialBackoff = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan PopulationRotationMaxBackoff = TimeSpan.FromMinutes(60);
 
     private DateTimeOffset deadline;
     private DateTimeOffset nextAttemptAt;
     private DateTimeOffset? readySince;
     private long lastPopulationSequence;
     private int consecutiveLowSamples;
+    private TimeSpan populationRotationBackoff = PopulationRotationInitialBackoff;
 
     public InstanceRotationState State { get; private set; } = InstanceRotationState.Idle;
 
@@ -25,6 +28,8 @@ public sealed class InstanceRotationStateMachine
     public int LeaveAttempts { get; private set; }
 
     public int EntryAttempts { get; private set; }
+
+    public DateTimeOffset? PopulationRotationAllowedAt { get; private set; }
 
     public InstanceRotationAction Update(
         DateTimeOffset now,
@@ -90,6 +95,8 @@ public sealed class InstanceRotationStateMachine
         readySince = null;
         lastPopulationSequence = 0;
         consecutiveLowSamples = 0;
+        populationRotationBackoff = PopulationRotationInitialBackoff;
+        PopulationRotationAllowedAt = null;
     }
 
     private InstanceRotationAction UpdateMonitoring(
@@ -113,6 +120,12 @@ public sealed class InstanceRotationStateMachine
             if (population.Sequence != lastPopulationSequence)
             {
                 lastPopulationSequence = population.Sequence;
+                if (population.Count >= settings.MinimumPopulation)
+                {
+                    populationRotationBackoff = PopulationRotationInitialBackoff;
+                    PopulationRotationAllowedAt = null;
+                }
+
                 consecutiveLowSamples = population.Count < settings.MinimumPopulation
                     ? consecutiveLowSamples + 1
                     : 0;
@@ -124,13 +137,15 @@ public sealed class InstanceRotationStateMachine
         }
 
         bool timeElapsed = InstanceRotationTiming.HasStayDurationElapsed(frame.DutyTimeRemaining, settings.StayDuration);
-        bool populationLow = settings.RotateWhenPopulationLow && consecutiveLowSamples >= 2;
+        bool populationLow = settings.RotateWhenPopulationLow
+            && consecutiveLowSamples >= 2
+            && (PopulationRotationAllowedAt == null || now >= PopulationRotationAllowedAt.Value);
         if (!timeElapsed && !populationLow)
         {
             return InstanceRotationAction.None;
         }
 
-        Trigger = populationLow ? InstanceRotationTrigger.PopulationLow : InstanceRotationTrigger.StayTimeElapsed;
+        Trigger = timeElapsed ? InstanceRotationTrigger.StayTimeElapsed : InstanceRotationTrigger.PopulationLow;
         State = InstanceRotationState.AwaitingQuiescence;
         return InstanceRotationAction.None;
     }
@@ -259,6 +274,14 @@ public sealed class InstanceRotationStateMachine
         if (now - readySince.Value < ReadySettleTime)
         {
             return InstanceRotationAction.None;
+        }
+
+        if (Trigger == InstanceRotationTrigger.PopulationLow)
+        {
+            PopulationRotationAllowedAt = now + populationRotationBackoff;
+            populationRotationBackoff = TimeSpan.FromTicks(Math.Min(
+                populationRotationBackoff.Ticks * 2,
+                PopulationRotationMaxBackoff.Ticks));
         }
 
         BeginMonitoring(TargetTerritory);

@@ -140,6 +140,11 @@ public sealed class InstanceRotationService(
             case InstanceRotationAction.Resume:
                 runtime.ResumeFromInstanceRotation();
                 logger.Info("Instance rotation resumed Illegal Mode in {Territory}", frame.TerritoryId);
+                if (stateMachine.PopulationRotationAllowedAt is { } populationRetryAt)
+                {
+                    logger.Info("Next population-based rotation allowed at {AllowedAt}", populationRetryAt);
+                }
+
                 BocchiChat.Print(chat, uiConfig, translator.T(".automation.instance_rotation.resumed"));
                 FailureReason = null;
                 break;

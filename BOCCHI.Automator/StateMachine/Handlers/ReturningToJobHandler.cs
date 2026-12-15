@@ -61,11 +61,6 @@ public class ReturningToJobHandler
             return;
         }
 
-        if (TryClearOrTimeoutRestore())
-        {
-            return;
-        }
-
         if (!IllegalModeActivityWork.TryGetPendingJobRestore(memory, out SupportJobId jobId))
         {
             return;
@@ -75,6 +70,11 @@ public class ReturningToJobHandler
         if (changer.IsBusy())
         {
             LogPending(current?.Id, jobId, "job changer busy");
+            return;
+        }
+
+        if (TryClearOrTimeoutRestore())
+        {
             return;
         }
 
@@ -115,13 +115,16 @@ public class ReturningToJobHandler
 
         jobs.TryGetCurrent(out SupportJob current);
         IllegalModeActivityWork.TryGetPendingJobRestore(memory, out SupportJobId target);
-        logger.Warning(
-            "Job restore timed out after {Seconds}s (current={Current}, target={Target}) — clearing latch",
-            RestoreTimeoutSeconds,
-            current?.Id.ToString() ?? "?",
-            target);
-        IllegalModeActivityWork.ForgetJobRestoreMemories(memory);
-        return true;
+        if (EzThrottler.Throttle("ReturningToJobHandler::Timeout", 20000))
+        {
+            logger.Warning(
+                "Job restore timed out after {Seconds}s (current={Current}, target={Target}) — will keep waiting",
+                RestoreTimeoutSeconds,
+                current?.Id.ToString() ?? "?",
+                target);
+        }
+
+        return false;
     }
 
     private void LogPending(SupportJobId? current, SupportJobId target, string reason)

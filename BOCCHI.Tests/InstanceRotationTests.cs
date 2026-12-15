@@ -1,6 +1,7 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
 using BOCCHI.Automator.Services.InstanceRotation;
+using BOCCHI.Automator.StateMachine.Handlers;
 using BOCCHI.Buff.Services;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
@@ -41,18 +42,17 @@ public class InstanceRotationTests
 
         Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(4), Frame(inOccult: false, territory: 0), settings));
         Assert.Equal(InstanceRotationState.Cooldown, machine.State);
-        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(18), Frame(inOccult: false, territory: 0), settings));
-        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(19), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(5), Frame(inOccult: false, territory: 0), settings));
         Assert.Equal(InstanceRotationState.Entering, machine.State);
 
-        Assert.Equal(InstanceRotationAction.Enter, machine.Update(Start.AddSeconds(20), Frame(inOccult: false, territory: 0), settings));
-        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(21), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationAction.Enter, machine.Update(Start.AddSeconds(6), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(7), Frame(inOccult: false, territory: 0), settings));
         Assert.Equal(1, machine.EntryAttempts);
 
-        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(22), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(8), Frame(ready: true), settings));
         Assert.Equal(InstanceRotationState.AwaitingReady, machine.State);
-        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(23), Frame(ready: true), settings));
-        Assert.Equal(InstanceRotationAction.Resume, machine.Update(Start.AddSeconds(26), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(9), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationAction.Resume, machine.Update(Start.AddSeconds(12), Frame(ready: true), settings));
         Assert.Equal(InstanceRotationState.Monitoring, machine.State);
         Assert.Equal(InstanceRotationTrigger.None, machine.Trigger);
         Assert.Equal(1252u, machine.TargetTerritory);
@@ -114,6 +114,38 @@ public class InstanceRotationTests
             machine.Update(Start.AddSeconds(20), Frame(remaining: Minutes(180), population: new InstancePopulationSample(8, 4)), settings));
         Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
         Assert.Equal(InstanceRotationTrigger.PopulationLow, machine.Trigger);
+    }
+
+    [Fact]
+    public void LowPopulationRotationBackoffPreventsAnImmediateRepeat()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true);
+        CompleteLowPopulationRotation(machine, settings);
+
+        Assert.True(machine.PopulationRotationAllowedAt.HasValue);
+        DateTimeOffset allowedAt = machine.PopulationRotationAllowedAt!.Value;
+        Assert.Equal(Start.AddSeconds(11).AddMinutes(10), allowedAt);
+        machine.Update(allowedAt.AddSeconds(-2), Frame(population: new InstancePopulationSample(8, 3)), settings);
+        machine.Update(allowedAt.AddSeconds(-1), Frame(population: new InstancePopulationSample(8, 4)), settings);
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+
+        machine.Update(allowedAt, Frame(population: new InstancePopulationSample(8, 5)), settings);
+        machine.Update(allowedAt.AddSeconds(1), Frame(population: new InstancePopulationSample(8, 6)), settings);
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+    }
+
+    [Fact]
+    public void HealthyPopulationResetsTheRotationBackoff()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true);
+        CompleteLowPopulationRotation(machine, settings);
+
+        machine.Update(Start.AddSeconds(20), Frame(population: new InstancePopulationSample(25, 3)), settings);
+        machine.Update(Start.AddSeconds(21), Frame(population: new InstancePopulationSample(8, 4)), settings);
+        machine.Update(Start.AddSeconds(22), Frame(population: new InstancePopulationSample(8, 5)), settings);
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
     }
 
     [Fact]
@@ -204,12 +236,82 @@ public class InstanceRotationTests
         memory.TryAdd(new GoalMemory(StandIn.For<IGoal>()));
         Assert.False(readiness.CanSuspend(AutomatorState.Idle));
         memory.Forget<GoalMemory>();
+        memory.TryAdd(new BuffSupportJobMemory(SupportJobId.PhantomMysticKnight));
+        Assert.False(readiness.CanSuspend(AutomatorState.Idle));
+        Assert.Equal("job restore pending", readiness.GetBlockReason(AutomatorState.Idle));
+        memory.Forget<BuffSupportJobMemory>();
         memory.TryAdd<WaitingForPotFateMemory>();
         Assert.False(readiness.CanSuspend(AutomatorState.Idle));
         memory.Forget<WaitingForPotFateMemory>();
         hunterRunning = true;
         Assert.False(readiness.CanSuspend(AutomatorState.Idle));
         Assert.Equal("treasure hunt active", readiness.GetBlockReason(AutomatorState.Idle));
+    }
+
+    [Fact]
+    public async Task JobRestoreWaitsForChangerCompletionBeforeClearingTheLatch()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new BuffSupportJobMemory(SupportJobId.PhantomMysticKnight));
+        bool busy = true;
+        int changes = 0;
+        ISupportJobFactory jobs = StandIn.For<ISupportJobFactory>(factory => factory
+            .Answers("TryGetCurrent", args =>
+            {
+                args[0] = new SupportJob { Id = SupportJobId.PhantomMysticKnight };
+                return true;
+            }));
+        ISupportJobChanger changer = StandIn.For<ISupportJobChanger>(changer => changer
+            .Answers("IsBusy", _ => busy)
+            .Answers("Change", _ => changes++));
+        ReturningToJobHandler handler = new(
+            memory,
+            jobs,
+            changer,
+            StandIn.For<ICondition>(),
+            new QuietLog<ReturningToJobHandler>());
+        handler.Enter();
+
+        handler.Handle();
+        Assert.True(memory.TryRemember<BuffSupportJobMemory>(out _));
+        Assert.Equal(0, changes);
+
+        busy = false;
+        await Task.Delay(300);
+        handler.Handle();
+        Assert.False(memory.TryRemember<BuffSupportJobMemory>(out _));
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public void JobRestoreTimeoutKeepsThePendingRestore()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new BuffSupportJobMemory(SupportJobId.PhantomMysticKnight));
+        int changes = 0;
+        ISupportJobFactory jobs = StandIn.For<ISupportJobFactory>(factory => factory
+            .Answers("TryGetCurrent", args =>
+            {
+                args[0] = new SupportJob { Id = SupportJobId.PhantomDancer };
+                return true;
+            }));
+        ISupportJobChanger changer = StandIn.For<ISupportJobChanger>(changer => changer
+            .Answers("Change", _ => changes++));
+        ReturningToJobHandler handler = new(
+            memory,
+            jobs,
+            changer,
+            StandIn.For<ICondition>(),
+            new QuietLog<ReturningToJobHandler>());
+        handler.Enter();
+        typeof(ReturningToJobHandler)
+            .GetField("restorePendingSince", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(handler, DateTime.UtcNow.AddSeconds(-21));
+
+        handler.Handle();
+
+        Assert.True(memory.TryRemember<BuffSupportJobMemory>(out _));
+        Assert.Equal(1, changes);
     }
 
     [Fact]
@@ -492,6 +594,22 @@ public class InstanceRotationTests
             translator,
             new QuietLog<InstanceRotationService>());
         return (service, runtime, request);
+    }
+
+    private static void CompleteLowPopulationRotation(InstanceRotationStateMachine machine, InstanceRotationSettings settings)
+    {
+        machine.Update(Start, Frame(population: new InstancePopulationSample(8, 1)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(population: new InstancePopulationSample(8, 2)), settings);
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+        machine.Update(Start.AddSeconds(2), Frame(canSuspend: true), settings);
+        machine.Update(Start.AddSeconds(3), Frame(), settings);
+        machine.Update(Start.AddSeconds(4), Frame(inOccult: false, territory: 0), settings);
+        machine.Update(Start.AddSeconds(5), Frame(inOccult: false, territory: 0), settings);
+        machine.Update(Start.AddSeconds(6), Frame(inOccult: false, territory: 0), settings);
+        machine.Update(Start.AddSeconds(7), Frame(ready: true), settings);
+        machine.Update(Start.AddSeconds(8), Frame(ready: true), settings);
+        Assert.Equal(InstanceRotationAction.Resume, machine.Update(Start.AddSeconds(11), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
     }
 
     private static InstanceRotationSettings Settings(bool rotateWhenLow = false) =>
