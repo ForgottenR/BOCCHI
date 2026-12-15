@@ -1,4 +1,5 @@
 using System.Numerics;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Common.Data.CriticalEncounters;
 using BOCCHI.Common.Data.Zones;
 using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
@@ -29,6 +30,28 @@ public class CriticalEncounterJoinTests
         CriticalEncounter encounter = new(new(1), new DynamicEvent { StartTimestamp = timestamp }, 40, Vector3.Zero);
         TimeSpan? remaining = encounter.GetTimeUntilStart(() => DateTimeOffset.FromUnixTimeSeconds(1000));
         Assert.Equal(seconds.HasValue ? TimeSpan.FromSeconds(seconds.Value) : (TimeSpan?)null, remaining);
+    }
+
+    [Theory]
+    [InlineData(null, 90, true)]
+    [InlineData(91, 90, false)]
+    [InlineData(90, 90, true)]
+    [InlineData(0, 90, true)]
+    [InlineData(-1, 90, true)]
+    [InlineData(90, 60, false)]
+    [InlineData(60, 60, true)]
+    [InlineData(600, 0, true)]
+    public void DepartureGateUsesConfiguredDeadlineAndKeepsUnknownImmediate(int? remainingSeconds, int leadSeconds, bool expected)
+    {
+        DynamicEvent ev = new() { StartTimestamp = remainingSeconds.HasValue ? 1000 + remainingSeconds.Value : 0 };
+        CriticalEncounter encounter = new(new(1), ev, 40, Vector3.Zero);
+
+        Assert.Equal(
+            expected,
+            CriticalEncounterDepartureGate.ShouldDepart(
+                encounter,
+                leadSeconds,
+                () => DateTimeOffset.FromUnixTimeSeconds(1000)));
     }
 
     [Theory]

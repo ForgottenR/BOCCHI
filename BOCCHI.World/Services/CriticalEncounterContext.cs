@@ -1,11 +1,12 @@
-﻿using BOCCHI.Common.Data.CriticalEncounters;
+using BOCCHI.Common.Data.CriticalEncounters;
+using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using ECommons.GameFunctions;
-using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
 using Ocelot.Extensions;
 
 namespace BOCCHI.CriticalEncounters.Services;
@@ -23,7 +24,7 @@ public class CriticalEncounterContext
     public CriticalEncounterId? GetRegisteredOrActiveCriticalEncounterId() =>
         TryGetParticipatingCriticalEncounterId(out CriticalEncounterId id) ? id : null;
 
-    public unsafe CriticalEncounterId? GetCriticalEncounterId()
+    public CriticalEncounterId? GetCriticalEncounterId()
     {
         if (!TryGetParticipatingCriticalEncounterId(out CriticalEncounterId id, battleOnly: true))
         {
@@ -40,19 +41,18 @@ public class CriticalEncounterContext
         bool battleOnly = false)
     {
         id = default;
-        IPlayerCharacter? player = objects.LocalPlayer;
-        if (player == null)
+        if (objects.LocalPlayer is not { } player)
         {
             return false;
         }
 
-        ushort entryId = player.BattleChara()->EventId.EntryId;
-        if (entryId == 0)
+        DynamicEventContainer* container = DynamicEventContainer.GetInstance();
+        if (container == null || container->CurrentEventId == 0)
         {
             return false;
         }
 
-        id = new CriticalEncounterId(entryId);
+        id = new CriticalEncounterId(container->CurrentEventId);
         CriticalEncounterId matched = id;
         CriticalEncounter? ce = repository.SnapshotWithoutForkedTower().FirstOrDefault(c => c.Id == matched);
         if (ce == null)
@@ -60,7 +60,6 @@ public class CriticalEncounterContext
             return false;
         }
 
-        // Check the distance too: the event id alone reported CE 45 from 640 y away.
         if (Math.Min(player.Position.Distance2D(ce.Position), player.Position.Distance2D(ce.RegistrationCenter)) > MaxParticipationDistance)
         {
             return false;
@@ -82,8 +81,7 @@ public class CriticalEncounterContext
 
     public IEnumerable<IBattleNpc> GetTargetsFor(CriticalEncounterId id)
     {
-        IPlayerCharacter? player = objects.LocalPlayer;
-        if (player == null)
+        if (objects.LocalPlayer is not { } player)
         {
             return [];
         }
@@ -93,18 +91,24 @@ public class CriticalEncounterContext
 
     public bool HasEncounterEnemies(CriticalEncounterId id) => EnumerateEncounterEnemies(id).Any();
 
-    private unsafe IEnumerable<IBattleNpc> EnumerateEncounterEnemies(CriticalEncounterId id)
+    private IEnumerable<IBattleNpc> EnumerateEncounterEnemies(CriticalEncounterId id)
     {
-        ushort ceId = id.Value;
+        CriticalEncounter? encounter = repository.SnapshotWithoutForkedTower().FirstOrDefault(c => c.Id == id);
+        if (encounter == null)
+        {
+            return [];
+        }
 
         return objects.OfType<IBattleNpc>()
-            .Where(obj => obj is { IsDead: false, IsTargetable: true })
-            .Where(o => o.IsHostile())
-            .Where(o =>
-            {
-                BattleChara* battleChara = (BattleChara*)o.Address;
-
-                return o.SubKind == (byte)BattleNpcSubKind.Combatant && battleChara->EventId.EntryId == ceId;
-            });
+            .Where(obj => IsEligibleTarget(encounter, obj))
+            .Where(o => o.IsHostile());
     }
+
+    public static bool IsEligibleTarget(CriticalEncounter encounter, IBattleNpc npc) =>
+        npc is { IsDead: false, IsTargetable: true, SubKind: (byte)BattleNpcSubKind.Combatant }
+        && NavigationConstants.IsInsideCriticalEncounterRegistrationArea(
+            encounter.RegistrationCenter,
+            encounter.Radius,
+            encounter.AreaShape,
+            npc.Position);
 }
