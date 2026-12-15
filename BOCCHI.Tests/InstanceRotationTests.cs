@@ -11,10 +11,8 @@ using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using BOCCHI.Treasure.Services;
 using Dalamud.Game.ClientState.Objects.SubKinds;
-using Dalamud.Game.Command;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
-using System.Collections.ObjectModel;
 using Ocelot.Services.Translation;
 using Ocelot.Windows;
 using Xunit;
@@ -272,29 +270,39 @@ public class InstanceRotationTests
     }
 
     [Fact]
-    public void LeavingDutyPrefersSimpleTweaksCommand()
+    public void LeavingDutyUsesNativeContentExit()
     {
-        ReadOnlyDictionary<string, IReadOnlyCommandInfo> registered = new(new Dictionary<string, IReadOnlyCommandInfo>
-        {
-            ["/leaveduty"] = null!,
-            ["/pdr"] = null!,
-        });
-        List<string> dispatched = [];
-        ICommandManager commands = StandIn.For<ICommandManager>(c => c
-            .Answers("Commands", registered)
-            .Answers("ProcessCommand", args =>
-            {
-                dispatched.Add((string)args[0]!);
-                return true;
-            }));
+        int leaves = 0;
+        IContentExit contentExit = StandIn.For<IContentExit>(exit => exit
+            .Answers("CanLeave", true)
+            .Answers("Leave", _ => leaves++));
         DailyRoutinesInstanceTravel travel = new(
             StandIn.For<IDalamudPluginInterface>(),
-            commands,
+            StandIn.For<ICommandManager>(),
+            contentExit,
             new QuietLog<DailyRoutinesInstanceTravel>());
 
         Assert.True(travel.TryLeave(out string detail));
-        Assert.Equal("/leaveduty", Assert.Single(dispatched));
-        Assert.Equal("Dispatched /leaveduty", detail);
+        Assert.Equal(1, leaves);
+        Assert.Equal("Dispatched native leave current content", detail);
+    }
+
+    [Fact]
+    public void LeavingDutyDoesNotDispatchWhenTheGameRejectsIt()
+    {
+        int leaves = 0;
+        IContentExit contentExit = StandIn.For<IContentExit>(exit => exit
+            .Answers("CanLeave", false)
+            .Answers("Leave", _ => leaves++));
+        DailyRoutinesInstanceTravel travel = new(
+            StandIn.For<IDalamudPluginInterface>(),
+            StandIn.For<ICommandManager>(),
+            contentExit,
+            new QuietLog<DailyRoutinesInstanceTravel>());
+
+        Assert.False(travel.TryLeave(out string detail));
+        Assert.Equal(0, leaves);
+        Assert.Equal("Current content cannot be left", detail);
     }
 
     [Fact]

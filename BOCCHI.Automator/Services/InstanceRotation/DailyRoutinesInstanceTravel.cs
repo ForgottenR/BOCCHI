@@ -17,14 +17,13 @@ public interface IInstanceTravel
 public sealed class DailyRoutinesInstanceTravel(
     IDalamudPluginInterface plugin,
     ICommandManager commands,
+    IContentExit contentExit,
     ILogger<DailyRoutinesInstanceTravel> logger
 ) : IInstanceTravel
 {
     private const string AutoTalkSkip = "AutoTalkSkip";
     private const string FieldEntryCommand = "FieldEntryCommand";
     private const string AutoCommenceDuty = "AutoCommenceDuty";
-    private const string LeaveDutyCommand = "LeaveDutyCommand";
-    private const string InstantLeaveDuty = "InstantLeaveDuty";
 
     private readonly ICallGateSubscriber<string, bool?> isModuleEnabled =
         plugin.GetIpcSubscriber<string, bool?>("DailyRoutines.IsModuleEnabled");
@@ -32,9 +31,7 @@ public sealed class DailyRoutinesInstanceTravel(
         plugin.GetIpcSubscriber<string, bool, bool>("DailyRoutines.LoadModule");
 
     private DateTimeOffset nextEntryCheck;
-    private DateTimeOffset nextLeaveCheck;
     private bool entryReady;
-    private bool leaveReady;
 
     public bool EntryReady
     {
@@ -80,47 +77,24 @@ public sealed class DailyRoutinesInstanceTravel(
 
     public bool TryLeave(out string detail)
     {
-        if (HasCommand("/leaveduty"))
+        try
         {
-            return Dispatch("/leaveduty", out detail);
-        }
+            if (!contentExit.CanLeave)
+            {
+                detail = "Current content cannot be left";
+                return false;
+            }
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        if (now >= nextLeaveCheck)
-        {
-            nextLeaveCheck = now + TimeSpan.FromSeconds(2);
-            leaveReady = EnsureLeaveModule() && HasCommand("/pdr");
-        }
-
-        if (!leaveReady)
-        {
-            detail = "Daily Routines leave duty is unavailable";
-            return false;
-        }
-
-        return Dispatch("/pdr leaveduty", out detail);
-    }
-
-    private bool EnsureLeaveModule()
-    {
-        bool? current = ModuleState(LeaveDutyCommand);
-        bool? legacy = ModuleState(InstantLeaveDuty);
-        if (current == true || legacy == true)
-        {
+            contentExit.Leave();
+            detail = "Dispatched native leave current content";
             return true;
         }
-
-        if (current == false && RequestModule(LeaveDutyCommand))
+        catch (Exception exception)
         {
+            logger.Warning(exception, "Native leave current content failed");
+            detail = exception.Message;
             return false;
         }
-
-        if (legacy == false)
-        {
-            RequestModule(InstantLeaveDuty);
-        }
-
-        return false;
     }
 
     private bool EnsureModule(string name)
