@@ -80,6 +80,11 @@ public sealed class DailyRoutinesInstanceTravel(
 
     public bool TryLeave(out string detail)
     {
+        if (HasCommand("/leaveduty"))
+        {
+            return Dispatch("/leaveduty", out detail);
+        }
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (now >= nextLeaveCheck)
         {

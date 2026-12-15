@@ -11,7 +11,10 @@ using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using BOCCHI.Treasure.Services;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.Command;
+using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using System.Collections.ObjectModel;
 using Ocelot.Services.Translation;
 using Ocelot.Windows;
 using Xunit;
@@ -266,6 +269,32 @@ public class InstanceRotationTests
         Assert.Equal(0, runtime.Cancels);
         Assert.True(runtime.Frame.IllegalModeActive);
         Assert.Equal(InstanceRotationState.Leaving, service.State);
+    }
+
+    [Fact]
+    public void LeavingDutyPrefersSimpleTweaksCommand()
+    {
+        ReadOnlyDictionary<string, IReadOnlyCommandInfo> registered = new(new Dictionary<string, IReadOnlyCommandInfo>
+        {
+            ["/leaveduty"] = null!,
+            ["/pdr"] = null!,
+        });
+        List<string> dispatched = [];
+        ICommandManager commands = StandIn.For<ICommandManager>(c => c
+            .Answers("Commands", registered)
+            .Answers("ProcessCommand", args =>
+            {
+                dispatched.Add((string)args[0]!);
+                return true;
+            }));
+        DailyRoutinesInstanceTravel travel = new(
+            StandIn.For<IDalamudPluginInterface>(),
+            commands,
+            new QuietLog<DailyRoutinesInstanceTravel>());
+
+        Assert.True(travel.TryLeave(out string detail));
+        Assert.Equal("/leaveduty", Assert.Single(dispatched));
+        Assert.Equal("Dispatched /leaveduty", detail);
     }
 
     [Fact]
