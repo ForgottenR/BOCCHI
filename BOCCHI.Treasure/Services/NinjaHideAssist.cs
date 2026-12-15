@@ -1,12 +1,14 @@
 using BOCCHI.Common.Data.OccultCrescent;
 using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
+using BOCCHI.Common.Services;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using ECommons.Throttlers;
 using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using Ocelot.Extensions;
+using Ocelot.Lifecycle;
 using Ocelot.Services.PlayerState;
 using System.Numerics;
 using ActionType = FFXIVClientStructs.FFXIV.Client.Game.ActionType;
@@ -18,7 +20,8 @@ public sealed class NinjaHideAssist(
     IPlayer player,
     ICondition conditions,
     ISupportJobFactory supportJobs,
-    IPluginLog log)
+    ISupportJobChanger supportJobChanger,
+    IPluginLog log) : IOnUpdate
 {
     public const uint HideActionId = 2245;
 
@@ -42,6 +45,22 @@ public sealed class NinjaHideAssist(
 
     public bool IsMounted =>
         conditions[ConditionFlag.Mounted] || conditions[ConditionFlag.Mounting];
+
+    public bool HasPendingSupportJobRestore => supportJobBeforeThief != null;
+
+    public bool ShouldBlockAutomaticLeveling(bool routeRequired) =>
+        ShouldBlockAutomaticLeveling(routeRequired, IsStealthed, HasPendingSupportJobRestore);
+
+    public static bool ShouldBlockAutomaticLeveling(bool routeRequired, bool stealthed, bool restorePending) =>
+        routeRequired || stealthed || restorePending;
+
+    public void Update()
+    {
+        if (HasPendingSupportJobRestore && !IsStealthed)
+        {
+            RestorePreviousSupportJobIfNeeded();
+        }
+    }
 
     private static readonly TimeSpan QuietBeforeSwapBack = TimeSpan.FromSeconds(10);
 
@@ -223,7 +242,7 @@ public sealed class NinjaHideAssist(
 
     private unsafe bool TryChangeSupportJob(SupportJobId id)
     {
-        if (PhantomJobChangeGate.IsBlocked(conditions))
+        if (supportJobChanger.IsBusy() || PhantomJobChangeGate.IsBlocked(conditions))
         {
             return false;
         }

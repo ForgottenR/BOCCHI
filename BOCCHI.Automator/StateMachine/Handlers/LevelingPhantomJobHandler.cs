@@ -5,6 +5,7 @@ using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Services;
+using BOCCHI.Treasure.Services;
 using Dalamud.Plugin.Services;
 using ECommons.Throttlers;
 using Ocelot.Services.Logger;
@@ -18,6 +19,8 @@ public class LevelingPhantomJobHandler
     ISupportJobFactory jobs,
     ISupportJobChanger changer,
     ICondition conditions,
+    NinjaHideAssist ninjaHide,
+    NinjaHideTravelGate hide,
     InstanceRotationRequest rotationRequest,
     AutomatorConfig config,
     ILogger<LevelingPhantomJobHandler> logger
@@ -35,7 +38,8 @@ public class LevelingPhantomJobHandler
     {
         if (!config.PhantomJobsLevelingMode
             || DateTime.UtcNow < backOffUntilUtc
-            || rotationRequest.IsPending)
+            || rotationRequest.IsPending
+            || ninjaHide.ShouldBlockAutomaticLeveling(hide.Required))
         {
             return StatePriority.Never;
         }
@@ -72,6 +76,7 @@ public class LevelingPhantomJobHandler
 
         if (changer.IsBusy()
             || rotationRequest.IsPending
+            || ninjaHide.ShouldBlockAutomaticLeveling(hide.Required)
             || PhantomJobChangeGate.IsBlocked(conditions))
         {
             return;
