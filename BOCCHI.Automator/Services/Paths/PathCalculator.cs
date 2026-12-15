@@ -1,3 +1,4 @@
+using BOCCHI.Automator.Services;
 using BOCCHI.Common.Data.Aethernet;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.CriticalEncounters;
@@ -106,7 +107,7 @@ public class PathCalculator
             && fateContext.GetFateId() == fateGoal.id
             && (!config.CombatAutorotation.UsesCombatAutomation()
                 || fateContext.IsInCombatWith(fateGoal.id)
-                || IsWithinFateAiHandoff(from, fateGoal.id)))
+                || IsWithinFateAiHandoff(fateGoal.id)))
         {
             logger.Debug("Already inside target FATE.");
             return PathCalculationResult.NoTravelNeeded();
@@ -297,17 +298,14 @@ public class PathCalculator
         var _ => null
     };
 
-    private bool IsWithinFateAiHandoff(Vector3 player, FateId id)
+    private bool IsWithinFateAiHandoff(FateId id)
     {
-        float nearest = float.MaxValue;
-        foreach (IBattleNpc target in fateContext.GetTargets())
+        if (objects.LocalPlayer is not { } player)
         {
-            nearest = MathF.Min(nearest, player.Distance2D(target.Position) - target.HitboxRadius);
+            return false;
         }
 
-        Fate? live = fates.Snapshot().FirstOrDefault(f => f.Id.Value == id.Value);
-        float toCenter = live != null ? player.Distance2D(live.Position) : float.MaxValue;
-        return NavigationConstants.IsWithinFateAiHandoff(toCenter, nearest);
+        return FateCombatApproach.Evaluate(fateContext, fates, player, id).ShouldHandoff;
     }
 
     // Action state is only safe to read on the framework thread.

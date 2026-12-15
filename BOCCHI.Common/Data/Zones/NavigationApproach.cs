@@ -30,11 +30,9 @@ public static class NavigationConstants
 
     public const float FateAiHandoffFromCenter = 25f;
 
-    public const float FateCommittedLeaveYalms = 40f;
+    public const float FateCombatHandoffRange = 15f;
 
-    public static bool IsWithinFateAiHandoff(float distanceToCenter, float nearestTargetPastHitbox) =>
-        nearestTargetPastHitbox <= FateAiHandoffRange
-        || distanceToCenter <= FateAiHandoffFromCenter;
+    public const float FateCommittedLeaveYalms = 40f;
 
     public static bool IsWithinFateCommitment(
         float distanceToCenter,

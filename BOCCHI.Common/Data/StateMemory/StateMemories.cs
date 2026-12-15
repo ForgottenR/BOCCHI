@@ -79,6 +79,8 @@ public sealed class CommittedFateMemory(FateId fateId)
 
 public sealed class SuspendTravelForActivityMemory;
 
+public sealed class PendingFateCombatApproachMemory;
+
 public sealed class WaitingForPotFateMemory;
 
 public sealed class PendingPotChestFarmMemory(FateId fateId)

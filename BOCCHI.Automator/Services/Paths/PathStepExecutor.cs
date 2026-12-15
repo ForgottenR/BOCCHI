@@ -54,19 +54,25 @@ public class PathStepExecutor(
 
     private IChain BuildPathfindChain(Pathfind travel)
     {
-        var (destination, range) = travel;
-        float arrivalRange = travel.RetryRange is { } retry && retry > range ? retry : range > 0f ? range : 2f;
+        PathfinderConfig config = BuildPathfindConfig(travel);
+        return chains.Create($"ZoneNavigator.Pathfind({config.To():f2}, {config.DistanceThreshold:f2})")
+            .Then<PathfindToChain, PathfinderConfig>(config);
+    }
 
-        return chains.Create($"ZoneNavigator.Pathfind({destination:f2}, {arrivalRange:f2})")
-            .Then<PathfindToChain, PathfinderConfig>(new(destination)
-            {
-                DistanceThreshold = arrivalRange,
-                ShouldSnapToFloor = ShouldSnapToFloorForDestination(zones.GetZone(), destination),
-                WhileMoving = () => MountWait.TryCastIfNeeded(
+    internal PathfinderConfig BuildPathfindConfig(Pathfind travel)
+    {
+        var (destination, range) = travel;
+
+        return new(destination)
+        {
+            DistanceThreshold = range > 0f ? range : 2f,
+            RetryDistanceThreshold = travel.RetryRange ?? 0f,
+            ShouldSnapToFloor = ShouldSnapToFloorForDestination(zones.GetZone(), destination),
+            WhileMoving = () => MountWait.TryCastIfNeeded(
                     conditions,
                     objects,
                     destination,
                     preferredMountId: 0),
-            });
+        };
     }
 }
