@@ -34,6 +34,7 @@ public static class IServiceCollectionExtensions
         services.AddSingleton<PotTreasureHintTracker>();
         services.AddSingleton<InstanceRotationRequest>();
         services.AddSingleton<IInstanceRotationReadiness, InstanceRotationReadiness>();
+        services.AddSingleton<IContentExit, NativeContentExit>();
         services.AddSingleton<IInstanceTravel, DailyRoutinesInstanceTravel>();
         services.AddSingleton<IInstanceRotationRuntime, InstanceRotationRuntime>();
         services.AddSingleton<IInstanceRotationService, InstanceRotationService>();
