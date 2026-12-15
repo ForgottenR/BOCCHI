@@ -52,6 +52,7 @@ public sealed class InstanceRotationReadiness(
 
         if (Has<GoalMemory>()) return "active goal";
         if (Has<GoalPathStepMemory>()) return "active goal path";
+        if (IllegalModeActivityWork.HasPendingJobRestore(memory)) return "job restore pending";
         if (Has<ApplyingBuffsMemory>()) return "applying buffs";
         if (Has<PendingTriageMemory>() || Has<TriagingMemory>()) return "triage";
         if (Has<PotChestFarmMemory>() || Has<PendingPotChestFarmMemory>()) return "pot chest farm";
