@@ -11,8 +11,10 @@ using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using BOCCHI.Treasure.Services;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.Command;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using System.Collections.ObjectModel;
 using Ocelot.Services.Translation;
 using Ocelot.Windows;
 using Xunit;
@@ -303,6 +305,46 @@ public class InstanceRotationTests
         Assert.False(travel.TryLeave(out string detail));
         Assert.Equal(0, leaves);
         Assert.Equal("Current content cannot be left", detail);
+    }
+
+    [Fact]
+    public void EntryUsesRegisteredCommandWhenModuleStatusIsUnavailable()
+    {
+        ReadOnlyDictionary<string, IReadOnlyCommandInfo> registered = new(new Dictionary<string, IReadOnlyCommandInfo>
+        {
+            ["/pdrfe"] = null!,
+        });
+        List<string> dispatched = [];
+        ICommandManager commands = StandIn.For<ICommandManager>(c => c
+            .Answers("Commands", registered)
+            .Answers("ProcessCommand", args =>
+            {
+                dispatched.Add((string)args[0]!);
+                return true;
+            }));
+        DailyRoutinesInstanceTravel travel = new(
+            StandIn.For<IDalamudPluginInterface>(),
+            commands,
+            StandIn.For<IContentExit>(),
+            new QuietLog<DailyRoutinesInstanceTravel>());
+
+        Assert.True(travel.EntryReady);
+        Assert.True(travel.TryEnter(1346, out _));
+        Assert.Equal("/pdrfe ocn", Assert.Single(dispatched));
+    }
+
+    [Fact]
+    public void EntryReadinessRequiresTheFieldEntryCommand()
+    {
+        ICommandManager commands = StandIn.For<ICommandManager>(c => c
+            .Answers("Commands", new ReadOnlyDictionary<string, IReadOnlyCommandInfo>(new Dictionary<string, IReadOnlyCommandInfo>())));
+        DailyRoutinesInstanceTravel travel = new(
+            StandIn.For<IDalamudPluginInterface>(),
+            commands,
+            StandIn.For<IContentExit>(),
+            new QuietLog<DailyRoutinesInstanceTravel>());
+
+        Assert.False(travel.EntryReady);
     }
 
     [Fact]
