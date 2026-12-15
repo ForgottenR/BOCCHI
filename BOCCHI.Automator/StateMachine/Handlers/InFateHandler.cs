@@ -10,7 +10,9 @@ using BOCCHI.Common.Services;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
+using ECommons.Throttlers;
 using Ocelot.Extensions;
+using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Pathfinding.Extensions;
 using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
@@ -64,9 +66,11 @@ public class InFateHandler
         if (config.CombatAutorotation.UsesCombatAutomation()
             && !context.IsInCombatWith(fateGoal.id)
             && objects.LocalPlayer is { } player
-            && !IsWithinAiHandoff(player, fateGoal.id))
+            && !FateCombatApproach.Evaluate(context, fates, player, fateGoal.id).ShouldHandoff)
         {
-            return StatePriority.Never;
+            return memory.TryRemember<GoalPathStepMemory>(out GoalPathStepMemory _)
+                ? StatePriority.Never
+                : StatePriority.VeryHigh;
         }
 
         return StatePriority.VeryHigh;
@@ -76,10 +80,10 @@ public class InFateHandler
     {
         base.Enter();
         memory.TryAdd(new SuspendTravelForActivityMemory());
+        memory.TryAdd<PendingFateCombatApproachMemory>();
         memory.Forget<GoalPathStepMemory>();
         pathfinder.Stop();
         engage.Cancel();
-        autoRotation.EnableForFate();
         memory.Forget<CommittedFateMemory>();
         FateId? entered = context.GetFateId();
         if (entered == null
@@ -103,6 +107,7 @@ public class InFateHandler
         if (next == AutomatorState.Dead)
         {
             memory.Forget<SuspendTravelForActivityMemory>();
+            memory.Forget<PendingFateCombatApproachMemory>();
             autoRotation.DisableAi();
             logger.Info("Died in FATE — keeping commitment for raise");
             base.Exit(next);
@@ -110,6 +115,7 @@ public class InFateHandler
         }
 
         memory.Forget<SuspendTravelForActivityMemory>();
+        memory.Forget<PendingFateCombatApproachMemory>();
         memory.Forget<CommittedFateMemory>();
         autoRotation.DisableAi();
         logger.Info("Left FATE — travel resumed");
@@ -123,23 +129,51 @@ public class InFateHandler
             return;
         }
 
-        if (config.CombatAutorotation.UsesCombatAutomation())
-        {
-            DismountAssist.TryDismount(conditions);
-            if (!pathfinder.IsIdle())
-            {
-                pathfinder.Stop();
-                engage.Cancel();
-            }
-
-            return;
-        }
-
         FateId? liveId = context.GetFateId()
             ?? (memory.TryRemember<GoalMemory>(out GoalMemory handleGoal)
                 && handleGoal.Goal.GoalType is FateGoal handleFate
                     ? handleFate.id
                     : null);
+        if (config.CombatAutorotation.UsesCombatAutomation())
+        {
+            if (liveId is not { } automatedFateId)
+            {
+                engage.Cancel();
+                return;
+            }
+
+            FateCombatApproach combatApproach = FateCombatApproach.Evaluate(context, fates, player, automatedFateId);
+            bool shouldEngage = context.IsInCombatWith(automatedFateId) || combatApproach.ShouldHandoff;
+            LogCombatApproach(automatedFateId, combatApproach, shouldEngage);
+            DismountAssist.TryDismount(conditions);
+            if (shouldEngage)
+            {
+                if (!pathfinder.IsIdle())
+                {
+                    pathfinder.Stop();
+                }
+
+                engage.Cancel();
+                memory.Forget<PendingFateCombatApproachMemory>();
+                autoRotation.EnableForFate();
+                return;
+            }
+
+            if (combatApproach.ApproachPosition is not { } destination)
+            {
+                engage.Cancel();
+                return;
+            }
+
+            if (engage.IsRunning && engage.Target.Distance2D(destination) < 3f)
+            {
+                return;
+            }
+
+            engage.Go(destination, NavigationConstants.EventArrivalRadius, MovementOptions.OnFoot);
+            return;
+        }
+
         List<IBattleNpc> fateTargets = liveId is { } id
             ? context.GetTargetsFor(id).ToList()
             : [];
@@ -194,16 +228,22 @@ public class InFateHandler
         return NavigationConstants.IsWithinFateCommitment(toCenter, radius, nearest);
     }
 
-    private bool IsWithinAiHandoff(IGameObject player, FateId id)
+    private void LogCombatApproach(FateId id, FateCombatApproach approach, bool shouldEngage)
     {
-        float nearest = float.MaxValue;
-        foreach (IBattleNpc target in context.GetTargets())
+        if (!EzThrottler.Throttle($"InFate::Approach::{id.Value}", 3000))
         {
-            nearest = MathF.Min(nearest, player.Position.Distance2D(target.Position) - target.HitboxRadius);
+            return;
         }
 
-        Fate? live = fates.Snapshot().FirstOrDefault(f => f.Id.Value == id.Value);
-        float toCenter = live != null ? player.Position.Distance2D(live.Position) : float.MaxValue;
-        return NavigationConstants.IsWithinFateAiHandoff(toCenter, nearest);
+        logger.Debug(
+            "FATE {Id} approach: toCenter={ToCenter}, nearestGap={NearestGap}, target={Target}, routeActive={RouteActive}, decision={Decision}",
+            id.Value,
+            FormatDistance(approach.DistanceToCenter),
+            FormatDistance(approach.NearestTargetGap),
+            approach.TargetBaseId?.ToString() ?? "-",
+            memory.TryRemember<GoalPathStepMemory>(out GoalPathStepMemory _) || engage.IsRunning,
+            shouldEngage ? "engage" : approach.Decision);
     }
+
+    private static string FormatDistance(float value) => float.IsFinite(value) ? value.ToString("F1") : "?";
 }

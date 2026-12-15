@@ -190,6 +190,12 @@ public class AutoRotationController(
             return;
         }
 
+        if (memory.TryRemember<PendingFateCombatApproachMemory>(out PendingFateCombatApproachMemory _))
+        {
+            LogSyncSkip("fate-approach");
+            return;
+        }
+
         if (memory.TryRemember<CommittedCriticalEncounterMemory>(out CommittedCriticalEncounterMemory _)
             || criticalEncounters.IsInCriticalEncounter())
         {
