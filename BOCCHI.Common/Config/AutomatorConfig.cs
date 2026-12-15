@@ -150,4 +150,16 @@ public class AutomatorConfig : IAutoConfig
 
     [IntRange(10, 300, Order = 25, Indent = 1, Requires = nameof(ReturnToBaseCampAfterDeath), Section = "death")]
     public int ReturnAfterDeathDelaySeconds { get; set; } = 60;
+
+    [Checkbox(Order = 30, Section = "instance_rotation")]
+    public bool AutoRotateInstance { get; set; } = false;
+
+    [FloatRange(15f, 180f, Order = 31, Indent = 1, Requires = nameof(AutoRotateInstance), Section = "instance_rotation")]
+    public float InstanceStayMinutes { get; set; } = 90f;
+
+    [Checkbox(Order = 32, Indent = 1, Requires = nameof(AutoRotateInstance), Section = "instance_rotation")]
+    public bool RotateWhenPopulationLow { get; set; } = false;
+
+    [IntRange(1, 72, Order = 33, Indent = 2, Requires = nameof(RotateWhenPopulationLow), Section = "instance_rotation")]
+    public int MinimumInstancePopulation { get; set; } = 10;
 }

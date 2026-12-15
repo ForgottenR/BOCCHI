@@ -146,6 +146,35 @@
         "waiting": "正在等待你允许的危命或紧急遭遇战出现。"
       }
     },
+    "instance_rotation": {
+      "label": "实例轮换",
+      "duty_remaining": "副本剩余时间",
+      "population": "岛内人数",
+      "leaving": "[BOCCHI] 实例轮换：等待自动化空闲后退出并重新进入当前区域。",
+      "resumed": "[BOCCHI] 已进入新月岛，违规模式已恢复。",
+      "states": {
+        "Idle": "未启动",
+        "Monitoring": "监控中",
+        "AwaitingQuiescence": "等待自动化空闲",
+        "Leaving": "正在退出当前区域",
+        "Cooldown": "等待重新进入",
+        "Entering": "正在申请进入",
+        "AwaitingReady": "等待地图与导航就绪",
+        "Failed": "轮换失败"
+      },
+      "failures": {
+        "left_before_suspension": "实例轮换暂停前已离开原区域，违规模式已停止。",
+        "unexpected_occult_territory": "进入了未预期的新月岛区域，实例轮换已停止。",
+        "unexpected_reentry": "等待重新进入期间意外回到副本，实例轮换已停止。",
+        "exit_timeout": "退出副本多次超时，实例轮换已停止。",
+        "entry_timeout": "进入副本多次超时，实例轮换已停止。",
+        "ready_timeout": "进岛后地图或导航一直未就绪，实例轮换已停止。",
+        "exit_unavailable": "DailyRoutines 的退本功能不可用，实例轮换已停止。",
+        "entry_unavailable": "DailyRoutines 的入岛功能不可用，实例轮换已停止。",
+        "cancelled": "实例轮换已取消，违规模式已停止。",
+        "runtime_error": "实例轮换发生错误，违规模式已停止。详情见日志。"
+      }
+    },
     "mob_farmer": {
       "title": "刷怪",
       "start": "开始刷怪",

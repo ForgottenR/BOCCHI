@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.StateMemory;
@@ -21,6 +22,7 @@ public class AutomatorRenderer
     AutomatorConfig config,
     ITreasureHunter hunter,
     IPotCycleTracker potCycle,
+    IInstanceRotationService instanceRotation,
     IZoneProvider zones,
     IDataManager data,
     ITranslator<MainWindow> translator
@@ -48,6 +50,7 @@ public class AutomatorRenderer
 
         ImGui.Spacing();
         PotTimerUi.Draw(potCycle, zones, data, translator);
+        DrawInstanceRotation();
 
         if (!Automator.Enabled)
         {
@@ -66,6 +69,31 @@ public class AutomatorRenderer
     }
 
     public bool ShouldRender() => true;
+
+    private void DrawInstanceRotation()
+    {
+        if (!config.AutoRotateInstance || instanceRotation.State == InstanceRotationState.Idle)
+        {
+            return;
+        }
+
+        string state = translator.T($".automation.instance_rotation.states.{instanceRotation.State}");
+        ImGui.TextUnformatted($"{translator.T(".automation.instance_rotation.label")}: {state}");
+        if (instanceRotation.DutyTimeRemaining is { } remaining)
+        {
+            ImGui.TextUnformatted($"{translator.T(".automation.instance_rotation.duty_remaining")}: {remaining:hh\\:mm\\:ss}");
+        }
+
+        if (instanceRotation.CurrentPopulation is { } population)
+        {
+            ImGui.TextUnformatted($"{translator.T(".automation.instance_rotation.population")}: {population}");
+        }
+
+        if (instanceRotation.FailureReason is { } failure)
+        {
+            ImGui.TextColored(BocchiUi.Warn, translator.T($".automation.instance_rotation.failures.{failure}"));
+        }
+    }
 
     private string? WhyIdle()
     {

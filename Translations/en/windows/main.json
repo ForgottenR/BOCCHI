@@ -146,6 +146,35 @@
         "waiting": "Waiting for a FATE or Critical Encounter you allowed to come up."
       }
     },
+    "instance_rotation": {
+      "label": "Instance rotation",
+      "duty_remaining": "Duty time remaining",
+      "population": "Instance population",
+      "leaving": "[BOCCHI] Instance rotation: waiting for automation to become idle before leaving and re-entering this area.",
+      "resumed": "[BOCCHI] Entered Occult Crescent — Illegal Mode resumed.",
+      "states": {
+        "Idle": "Idle",
+        "Monitoring": "Monitoring",
+        "AwaitingQuiescence": "Waiting for automation to become idle",
+        "Leaving": "Leaving the current area",
+        "Cooldown": "Waiting to re-enter",
+        "Entering": "Requesting entry",
+        "AwaitingReady": "Waiting for the map and navigation",
+        "Failed": "Rotation failed"
+      },
+      "failures": {
+        "left_before_suspension": "Left the area before instance rotation could suspend automation. Illegal Mode stopped.",
+        "unexpected_occult_territory": "Entered an unexpected Occult Crescent area. Instance rotation stopped.",
+        "unexpected_reentry": "Re-entered the duty during the rotation cooldown. Instance rotation stopped.",
+        "exit_timeout": "Leaving the duty timed out repeatedly. Instance rotation stopped.",
+        "entry_timeout": "Entering the duty timed out repeatedly. Instance rotation stopped.",
+        "ready_timeout": "The map or navigation did not become ready after entry. Instance rotation stopped.",
+        "exit_unavailable": "DailyRoutines leave duty is unavailable. Instance rotation stopped.",
+        "entry_unavailable": "DailyRoutines field entry is unavailable. Instance rotation stopped.",
+        "cancelled": "Instance rotation cancelled and Illegal Mode stopped.",
+        "runtime_error": "Instance rotation encountered an error and Illegal Mode stopped. See the log for details."
+      }
+    },
     "mob_farmer": {
       "title": "Mob Farmer",
       "start": "Start Mob Farmer",

@@ -146,6 +146,35 @@
         "waiting": "허용한 돌발이나 비상 조우가 열리기를 기다리는 중입니다."
       }
     },
+    "instance_rotation": {
+      "label": "인스턴스 순환",
+      "duty_remaining": "임무 남은 시간",
+      "population": "인스턴스 인원",
+      "leaving": "[BOCCHI] 인스턴스 순환: 자동화가 대기 상태가 되면 현재 지역을 나갔다가 다시 입장합니다.",
+      "resumed": "[BOCCHI] 초승달 섬에 입장하여 자동 모드를 재개했습니다.",
+      "states": {
+        "Idle": "중지됨",
+        "Monitoring": "감시 중",
+        "AwaitingQuiescence": "자동화 대기 상태를 기다리는 중",
+        "Leaving": "현재 지역에서 퇴장 중",
+        "Cooldown": "재입장 대기 중",
+        "Entering": "입장 신청 중",
+        "AwaitingReady": "지도와 네비게이션 준비 중",
+        "Failed": "순환 실패"
+      },
+      "failures": {
+        "left_before_suspension": "자동화를 일시 중지하기 전에 지역을 벗어나 자동 모드를 중지했습니다.",
+        "unexpected_occult_territory": "예상하지 못한 초승달 섬 지역에 입장하여 순환을 중지했습니다.",
+        "unexpected_reentry": "재입장 대기 중 임무에 돌아와 순환을 중지했습니다.",
+        "exit_timeout": "퇴장이 반복해서 시간 초과되어 순환을 중지했습니다.",
+        "entry_timeout": "입장이 반복해서 시간 초과되어 순환을 중지했습니다.",
+        "ready_timeout": "입장 후 지도나 네비게이션이 준비되지 않아 순환을 중지했습니다.",
+        "exit_unavailable": "DailyRoutines 퇴장 기능을 사용할 수 없어 순환을 중지했습니다.",
+        "entry_unavailable": "DailyRoutines 입장 기능을 사용할 수 없어 순환을 중지했습니다.",
+        "cancelled": "인스턴스 순환을 취소하고 자동 모드를 중지했습니다.",
+        "runtime_error": "인스턴스 순환 중 오류가 발생하여 자동 모드를 중지했습니다. 자세한 내용은 로그를 확인하세요."
+      }
+    },
     "mob_farmer": {
       "title": "몹 파머",
       "start": "몹 파머 시작",

@@ -1,6 +1,7 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
 using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Buff.Services;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.CriticalEncounters;
@@ -32,6 +33,7 @@ public class ChoosingActivityHandler
     IFieldNoteTracker fieldNotes,
     IStartableCriticalEncounterFinder startableCriticalEncounters,
     IForkedTowerRegistration forkedTower,
+    InstanceRotationRequest rotationRequest,
     ILogger<ChoosingActivityHandler> logger
 ) : ScoreStateHandler<AutomatorState, StatePriority>(AutomatorState.ChoosingActivity)
 {
@@ -39,6 +41,11 @@ public class ChoosingActivityHandler
 
     public override StatePriority GetScore()
     {
+        if (rotationRequest.IsPending)
+        {
+            return Blocked("instance rotation pending");
+        }
+
         if (memory.TryRemember<GoalMemory>(out GoalMemory current))
         {
             return Blocked($"goal {current.Goal.Describe()}");

@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Data.SupportJobs;
@@ -25,6 +26,7 @@ public class CastingTreasureSightHandler
     ITreasureHunter hunter,
     AutomatorConfig automatorConfig,
     ITreasureTracker tracker,
+    InstanceRotationRequest rotationRequest,
     ILogger<CastingTreasureSightHandler> logger
 ) : ScoreStateHandler<AutomatorState, StatePriority>(AutomatorState.CastingTreasureSight)
 {
@@ -37,6 +39,11 @@ public class CastingTreasureSightHandler
         if (memory.TryRemember<CastingTreasureSightMemory>(out CastingTreasureSightMemory _))
         {
             return StatePriority.Critical;
+        }
+
+        if (rotationRequest.IsPending)
+        {
+            return StatePriority.Never;
         }
 
         if (memory.TryRemember<ApplyingBuffsMemory>(out ApplyingBuffsMemory _)

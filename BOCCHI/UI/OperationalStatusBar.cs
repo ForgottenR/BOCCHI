@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Buff.Services;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -35,6 +36,7 @@ public class OperationalStatusBar
     UIConfig uiConfig,
     IAutomatorMemory memory,
     IPotCycleTracker potCycle,
+    IInstanceRotationService instanceRotation,
     IZoneProvider zones,
     IDataManager data,
     ITranslator<MainWindow> translator
@@ -384,6 +386,11 @@ public class OperationalStatusBar
 
     private string IllegalModeDetail()
     {
+        if (instanceRotation.State is not InstanceRotationState.Idle and not InstanceRotationState.Monitoring)
+        {
+            return translator.T($".automation.instance_rotation.states.{instanceRotation.State}");
+        }
+
         if (Automator.CurrentState is { } state)
         {
             return FormatAutomatorState(state);

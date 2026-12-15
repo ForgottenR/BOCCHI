@@ -8,9 +8,26 @@
     "triage": "Triage",
     "treasure": "Treasure",
     "repair": "Repair",
-    "death": "When you die"
+    "death": "When you die",
+    "instance_rotation": "Instance rotation"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "Rotate instances automatically",
+      "tooltip": "After the configured stay time or sustained low population, wait for current automation to finish, leave and re-enter the same South or North Horn area, then resume Illegal Mode. Entry uses DailyRoutines; required modules are enabled automatically."
+    },
+    "instance_stay_minutes": {
+      "label": "Time in each instance (minutes)",
+      "tooltip": "Uses the game's actual three-hour duty timer. Rotation starts once there is no FATE, CE, combat, navigation, treasure hunt or other automated work in progress."
+    },
+    "rotate_when_population_low": {
+      "label": "Rotate when population is low",
+      "tooltip": "Also rotate after two consecutive server-backed member-list samples below the configured population."
+    },
+    "minimum_instance_population": {
+      "label": "Minimum instance population",
+      "tooltip": "Rotate below this population using the server-backed member list, not the number of nearby players."
+    },
     "should_do_fates": {
       "label": "Do FATEs"
     },

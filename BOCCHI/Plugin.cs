@@ -286,6 +286,8 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
     private static void SanitizeAutomatorConfig(AutomatorConfig automator)
     {
         automator.AutoRepairThreshold = Math.Clamp(automator.AutoRepairThreshold, 1, 99);
+        automator.InstanceStayMinutes = Math.Clamp(automator.InstanceStayMinutes, 15f, 180f);
+        automator.MinimumInstancePopulation = Math.Clamp(automator.MinimumInstancePopulation, 1, 72);
     }
 
     private static void SanitizeTreasureConfig(TreasureConfig treasure)

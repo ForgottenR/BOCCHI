@@ -8,9 +8,26 @@
     "triage": "急救",
     "treasure": "寻宝",
     "repair": "修理",
-    "death": "倒地时"
+    "death": "倒地时",
+    "instance_rotation": "实例轮换"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "自动轮换实例",
+      "tooltip": "达到岛内停留时间或人数过低时，等待当前自动化工作结束，退出并重新进入当前南岛或北岛，然后恢复违规模式。入岛使用 DailyRoutines，所需模块会自动启用。"
+    },
+    "instance_stay_minutes": {
+      "label": "岛内停留时间（分钟）",
+      "tooltip": "按游戏实际的三小时副本倒计时计算。达到停留时间后，等待没有危命、紧急遭遇战、战斗、寻路、寻宝或其他工作时开始轮换。"
+    },
+    "rotate_when_population_low": {
+      "label": "人数过少时轮换",
+      "tooltip": "服务端场景成员列表连续两次低于设定人数时也触发轮换。"
+    },
+    "minimum_instance_population": {
+      "label": "最低岛内人数",
+      "tooltip": "岛内人数低于此值时轮换，使用服务端成员列表而不是附近玩家数量。"
+    },
     "should_do_fates": {
       "label": "执行危命任务"
     },
