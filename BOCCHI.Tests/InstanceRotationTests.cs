@@ -14,6 +14,7 @@ using BOCCHI.Treasure.Services;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Command;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
 using System.Collections.ObjectModel;
 using Ocelot.Services.Translation;
@@ -464,6 +465,38 @@ public class InstanceRotationTests
         Assert.True(travel.EntryReady);
         Assert.True(travel.TryEnter(1346, out _));
         Assert.Equal("/pdrfe ocn", Assert.Single(dispatched));
+    }
+
+    [Fact]
+    public void EntryDoesNotLoadAutoCommenceDuty()
+    {
+        List<string> loadedModules = [];
+        ICallGateSubscriber<string, bool?> moduleState = StandIn.For<ICallGateSubscriber<string, bool?>>(subscriber => subscriber
+            .Answers("HasFunction", true)
+            .Answers("InvokeFunc", _ => false));
+        ICallGateSubscriber<string, bool, bool> loadModule = StandIn.For<ICallGateSubscriber<string, bool, bool>>(subscriber => subscriber
+            .Answers("HasFunction", true)
+            .Answers("InvokeFunc", args =>
+            {
+                loadedModules.Add((string)args[0]!);
+                return true;
+            }));
+        int subscribers = 0;
+        IDalamudPluginInterface plugin = StandIn.For<IDalamudPluginInterface>(p => p
+            .Answers("GetIpcSubscriber", _ => ++subscribers == 1 ? moduleState : (object)loadModule));
+        ICommandManager commands = StandIn.For<ICommandManager>(c => c
+            .Answers("Commands", new ReadOnlyDictionary<string, IReadOnlyCommandInfo>(new Dictionary<string, IReadOnlyCommandInfo>
+            {
+                ["/pdrfe"] = null!,
+            })));
+        DailyRoutinesInstanceTravel travel = new(
+            plugin,
+            commands,
+            StandIn.For<IContentExit>(),
+            new QuietLog<DailyRoutinesInstanceTravel>());
+
+        Assert.True(travel.EntryReady);
+        Assert.Equal(new[] { "AutoTalkSkip", "FieldEntryCommand" }, loadedModules);
     }
 
     [Fact]
