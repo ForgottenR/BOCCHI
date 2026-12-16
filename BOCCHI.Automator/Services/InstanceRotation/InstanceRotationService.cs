@@ -116,7 +116,15 @@ public sealed class InstanceRotationService(
         {
             case InstanceRotationAction.Suspend:
                 runtime.SuspendForInstanceRotation();
-                logger.Info("Instance rotation started for {Territory}: {Trigger}", stateMachine.TargetTerritory, stateMachine.Trigger);
+                if (frame.InOccultCrescent)
+                {
+                    logger.Info("Instance rotation started for {Territory}: {Trigger}", stateMachine.TargetTerritory, stateMachine.Trigger);
+                }
+                else
+                {
+                    logger.Info("Instance rotation observed departure before suspension; continuing to entry without another leave");
+                }
+
                 BocchiChat.Print(chat, uiConfig, translator.T(".automation.instance_rotation.leaving"));
                 break;
             case InstanceRotationAction.Leave:

@@ -61,6 +61,37 @@ public class InstanceRotationTests
     }
 
     [Fact]
+    public void NaturalDepartureWhileAwaitingQuiescenceSkipsAnotherLeave()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings();
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start, Frame(remaining: Minutes(90)), settings));
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+
+        Assert.Equal(InstanceRotationAction.Suspend,
+            machine.Update(Start.AddSeconds(1), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(InstanceRotationState.Entering, machine.State);
+        Assert.Equal(0, machine.LeaveAttempts);
+        Assert.Equal(0, machine.EntryAttempts);
+
+        Assert.Equal(InstanceRotationAction.None,
+            machine.Update(Start.AddSeconds(2), Frame(inOccult: false, territory: 0, betweenAreas: true), settings));
+        Assert.Equal(0, machine.EntryAttempts);
+
+        Assert.Equal(InstanceRotationAction.Enter,
+            machine.Update(Start.AddSeconds(3), Frame(inOccult: false, territory: 0), settings));
+        Assert.Equal(0, machine.LeaveAttempts);
+        Assert.Equal(1, machine.EntryAttempts);
+
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(4), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationState.AwaitingReady, machine.State);
+        Assert.Equal(InstanceRotationAction.None, machine.Update(Start.AddSeconds(5), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationAction.Resume, machine.Update(Start.AddSeconds(8), Frame(ready: true), settings));
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
     public void TimeTriggerWaitsUntilAutomationIsQuiescent()
     {
         InstanceRotationStateMachine machine = new();
@@ -447,6 +478,31 @@ public class InstanceRotationTests
             new QuietLog<DailyRoutinesInstanceTravel>());
 
         Assert.False(travel.EntryReady);
+    }
+
+    [Fact]
+    public void NaturalDeparturePreservesModeAndSkipsNativeLeave()
+    {
+        (InstanceRotationService service, FakeRuntime runtime, _) = Service();
+        runtime.Frame = Frame(remaining: Minutes(90));
+        service.Update();
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, service.State);
+
+        runtime.Frame = Frame(inOccult: false, territory: 0);
+        service.Update();
+
+        Assert.Equal(1, runtime.Suspends);
+        Assert.Equal(0, runtime.Leaves);
+        Assert.Equal(0, runtime.Cancels);
+        Assert.True(runtime.Frame.IllegalModeActive);
+        Assert.Equal(InstanceRotationState.Entering, service.State);
+
+        service.Update();
+
+        Assert.Equal(1, runtime.Entries);
+        Assert.Equal(0, runtime.Leaves);
+        Assert.Equal(0, runtime.Cancels);
+        Assert.True(runtime.Frame.IllegalModeActive);
     }
 
     [Fact]

@@ -152,9 +152,15 @@ public sealed class InstanceRotationStateMachine
 
     private InstanceRotationAction UpdateAwaitingQuiescence(DateTimeOffset now, InstanceRotationFrame frame)
     {
-        if (!frame.InOccultCrescent || frame.TerritoryId != TargetTerritory)
+        if (!frame.InOccultCrescent)
         {
-            return Fail("left_before_suspension");
+            BeginEntering(now);
+            return InstanceRotationAction.Suspend;
+        }
+
+        if (frame.TerritoryId != TargetTerritory)
+        {
+            return Fail("unexpected_occult_territory");
         }
 
         if (!frame.CanSuspend)
@@ -213,11 +219,16 @@ public sealed class InstanceRotationStateMachine
             return InstanceRotationAction.None;
         }
 
+        BeginEntering(now);
+        return InstanceRotationAction.None;
+    }
+
+    private void BeginEntering(DateTimeOffset now)
+    {
         State = InstanceRotationState.Entering;
         EntryAttempts = 0;
         nextAttemptAt = now;
         deadline = now + EntryTimeout;
-        return InstanceRotationAction.None;
     }
 
     private InstanceRotationAction UpdateEntering(DateTimeOffset now, InstanceRotationFrame frame)
@@ -240,7 +251,7 @@ public sealed class InstanceRotationStateMachine
             return Fail("entry_timeout");
         }
 
-        if (now < nextAttemptAt || !frame.EntryReady)
+        if (frame.BetweenAreas || now < nextAttemptAt || !frame.EntryReady)
         {
             return InstanceRotationAction.None;
         }
