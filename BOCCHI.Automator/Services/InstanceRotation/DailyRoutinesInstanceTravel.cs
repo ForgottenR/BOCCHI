@@ -23,7 +23,6 @@ public sealed class DailyRoutinesInstanceTravel(
 {
     private const string AutoTalkSkip = "AutoTalkSkip";
     private const string FieldEntryCommand = "FieldEntryCommand";
-    private const string AutoCommenceDuty = "AutoCommenceDuty";
 
     private readonly ICallGateSubscriber<string, bool?> isModuleEnabled =
         plugin.GetIpcSubscriber<string, bool?>("DailyRoutines.IsModuleEnabled");
@@ -52,9 +51,8 @@ public sealed class DailyRoutinesInstanceTravel(
             nextEntryCheck = now + TimeSpan.FromSeconds(2);
             bool talk = EnsureModule(AutoTalkSkip);
             bool entry = EnsureModule(FieldEntryCommand);
-            bool commence = EnsureModule(AutoCommenceDuty);
             entryReady = HasCommand("/pdrfe");
-            LogEntryReadiness(talk, entry, commence);
+            LogEntryReadiness(talk, entry);
             return entryReady;
         }
     }
@@ -104,9 +102,9 @@ public sealed class DailyRoutinesInstanceTravel(
         }
     }
 
-    private void LogEntryReadiness(bool talk, bool entry, bool commence)
+    private void LogEntryReadiness(bool talk, bool entry)
     {
-        string readiness = $"{talk}/{entry}/{commence}/{entryReady}";
+        string readiness = $"{talk}/{entry}/{entryReady}";
         if (readiness == lastEntryReadiness)
         {
             return;
@@ -114,10 +112,9 @@ public sealed class DailyRoutinesInstanceTravel(
 
         lastEntryReadiness = readiness;
         logger.Info(
-            "Instance entry readiness: AutoTalkSkip={Talk}, FieldEntryCommand={Entry}, AutoCommenceDuty={Commence}, /pdrfe={Command}",
+            "Instance entry readiness: AutoTalkSkip={Talk}, FieldEntryCommand={Entry}, /pdrfe={Command}",
             talk,
             entry,
-            commence,
             entryReady);
     }
 
