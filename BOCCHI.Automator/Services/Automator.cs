@@ -564,6 +564,13 @@ public class Automator
 
         memory.Forget<PendingPotChestFarmMemory>();
 
+        bool hasTreasureBuff = objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) == true;
+        if (!PotChestFarmPolicy.CanStartFarm(hasTreasureBuff))
+        {
+            logger.Debug("Pot FATE {FateId} ended without Cache Me If You Can — not starting a chest farm", fateId.Value);
+            return;
+        }
+
         potChests.EnsureFreshForFarm();
         ActivityData? potFate = zone.GetPotFateData().FirstOrDefault(f => f.Id == fateId.Value);
         IReadOnlyList<PotChestData> primaryPads = potChests.GetPrimaryPads(zone, fateId.Value);
@@ -571,14 +578,6 @@ public class Automator
         {
             logger.Info("Starting pot treasure (elixir/hints) for fate {FateId}", fateId.Value);
             BeginExclusivePotChestFarm(PotChestFarmMemory.CreateSmart(fateId));
-            return;
-        }
-
-        if (objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) != true)
-        {
-            logger.Debug(
-                "Skipping blind pot chest farm for fate {FateId}: no Cache Me If You Can buff and no smart groups",
-                fateId.Value);
             return;
         }
 
