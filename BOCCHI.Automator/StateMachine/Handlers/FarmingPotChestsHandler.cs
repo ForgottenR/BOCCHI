@@ -65,17 +65,9 @@ public class FarmingPotChestsHandler
 
     private static readonly TimeSpan ChestSpawnWait = TimeSpan.FromSeconds(45);
 
-    private static readonly TimeSpan BuffWaitTimeout = TimeSpan.FromSeconds(25);
-
     private static readonly TimeSpan HintWaitTimeout = TimeSpan.FromSeconds(4);
 
     private static readonly TimeSpan SettleDelay = TimeSpan.FromMilliseconds(300);
-
-    private static readonly TimeSpan PostBuffGrace = TimeSpan.FromSeconds(30);
-
-    private static readonly TimeSpan RevealSpawnGrace = TimeSpan.FromSeconds(5);
-
-    private static readonly TimeSpan RerollWait = TimeSpan.FromSeconds(12);
 
     private const int MaxElixirAttempts = 3;
 
@@ -153,6 +145,15 @@ public class FarmingPotChestsHandler
         if (!memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory farm))
         {
             return;
+        }
+
+        if (activeChain is { IsCompleted: true } completed)
+        {
+            activeChain = null;
+            if (completed.IsCompletedSuccessfully)
+            {
+                PotChestFarmPolicy.MarkOpenChainCompleted(farm, completed.Result);
+            }
         }
 
         bool inCombat = conditions[ConditionFlag.InCombat];
@@ -299,29 +300,60 @@ public class FarmingPotChestsHandler
             farm.BuffLostUtc = DateTimeOffset.UtcNow;
         }
 
-        TimeSpan since = DateTimeOffset.UtcNow - farm.BuffLostUtc;
-        if (since >= PostBuffGrace)
-        {
-            return false;
-        }
-
         if (hints.TryGetEventSince(farm.HintRevisionBaseline, out PotTreasureHintEvent evt))
         {
             farm.HintRevisionBaseline = evt.Revision;
             if (evt.Kind == PotTreasureHintKind.CofferReveal)
             {
                 farm.HoldingAfterBuffLoss = true;
-                farm.HasOpenedChest = true;
+            }
+            else if (evt.Kind == PotTreasureHintKind.BonusOffer)
+            {
+                SwitchToRerollPool(farm);
+                return true;
             }
         }
 
-        if (!TryAcquireReveal(farm, out IGameObject? reveal) || reveal == null)
+        if (TryAcquireReveal(farm, out IGameObject? reveal) && reveal != null)
         {
-            if (!farm.HoldingAfterBuffLoss)
+            if (farm.Phase != PotChestFarmPhase.OpeningReveal)
             {
-                return since < RevealSpawnGrace;
+                farm.Phase = PotChestFarmPhase.OpeningReveal;
+                logger.Debug("Pot treasure: Cache Me gone but a coffer is revealed — opening it before ending");
             }
 
+            farm.HoldingAfterBuffLoss = true;
+
+            if (DismountAssist.TryDismount(conditions, ReportDismount))
+            {
+                return true;
+            }
+
+            if (!CloseEnoughToOpen(reveal.Position))
+            {
+                if (!EnsurePathing(reveal.Position, allowRemount: false, baseId: reveal.BaseId))
+                {
+                    logger.Warning(
+                        "Pot treasure: no navmesh at revealed coffer {Pos:F0} — giving up on it",
+                        reveal.Position);
+                    return false;
+                }
+
+                return true;
+            }
+
+            StopWalking();
+            TryOpenChest(reveal, farm);
+            return true;
+        }
+
+        if (!farm.HoldingAfterBuffLoss)
+        {
+            return false;
+        }
+
+        if (farm.HasOpenedChest)
+        {
             if (!farm.RerollWaitStarted)
             {
                 farm.RerollWaitStarted = true;
@@ -329,39 +361,10 @@ public class FarmingPotChestsHandler
                 return true;
             }
 
-            return since < RerollWait;
+            return PotChestFarmPolicy.ShouldWaitForBonusOffer(farm, DateTimeOffset.UtcNow - farm.BuffLostUtc);
         }
 
-        if (farm.Phase != PotChestFarmPhase.OpeningReveal)
-        {
-            farm.Phase = PotChestFarmPhase.OpeningReveal;
-            logger.Debug("Pot treasure: Cache Me gone but a coffer is revealed — opening it before ending");
-        }
-
-        farm.HoldingAfterBuffLoss = true;
-        farm.HasOpenedChest = true;
-
-        if (DismountAssist.TryDismount(conditions, ReportDismount))
-        {
-            return true;
-        }
-
-        if (!CloseEnoughToOpen(reveal.Position))
-        {
-            if (!EnsurePathing(reveal.Position, allowRemount: false, baseId: reveal.BaseId))
-            {
-                logger.Warning(
-                    "Pot treasure: no navmesh at revealed coffer {Pos:F0} — giving up on it",
-                    reveal.Position);
-                return false;
-            }
-
-            return true;
-        }
-
-        StopWalking();
-        TryOpenChest(reveal, farm);
-        return true;
+        return DateTimeOffset.UtcNow - farm.BuffLostUtc < PotChestFarmPolicy.RevealSpawnGrace;
     }
 
     private void ReportDismount(string detail) =>
@@ -380,7 +383,7 @@ public class FarmingPotChestsHandler
             return;
         }
 
-        if (DateTimeOffset.UtcNow - farm.PhaseStartedUtc >= BuffWaitTimeout)
+        if (DateTimeOffset.UtcNow - farm.PhaseStartedUtc >= PotChestFarmPolicy.BuffWaitTimeout)
         {
             logger.Info(
                 "Pot treasure: no Cache Me If You Can after wait — ending farm (not selected or pot failed)");

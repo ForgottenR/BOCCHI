@@ -71,10 +71,8 @@ public class OpenTreasureCofferChain
         IGameObject? nearby = FindMatchingTreasureNear(target, searchRadius: 6f);
         if (nearby == null)
         {
-            return pathState.SawChest || pathState.InteractAttempted;
+            return pathState.InteractAttempted;
         }
-
-        pathState.SawChest = true;
 
         unsafe
         {
@@ -212,8 +210,6 @@ public class OpenTreasureCofferChain
 
     private sealed class PathState
     {
-        public bool SawChest;
-
         public bool InteractAttempted;
     }
 }
