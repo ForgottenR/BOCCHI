@@ -33,6 +33,9 @@ public static class MappingTheRealmRoute
             ? (options ?? new MovementOptions()) with { UseAetherytes = false, UseAethernet = false, UseWarps = false }
             : options;
 
+    public static MovementOptions ForLocalRepath(MovementOptions? options) =>
+        (options ?? new MovementOptions()) with { UseAetherytes = false, UseAethernet = false, UseWarps = false };
+
     private const float WidenStep = 3f;
 
     private const float ArrivalTolerance = 1.5f;

@@ -35,6 +35,8 @@ public sealed class MappingTheRealmTrip(
 
     private bool asked;
 
+    private bool localRepathPending;
+
     private Vector3 target;
 
     private float radius;
@@ -83,16 +85,37 @@ public sealed class MappingTheRealmTrip(
         // A coffer or carrot at the edge of view comes and goes; restarting each time looped every 1.5 s.
         bool objectChanged = baseId != null && objectId != baseId;
         bool sameRadius = this.radius == radius || (baseId == null && objectId != null);
-        if (asked && target.Distance2D(destination) <= 2f && sameRadius && Equals(options, movement) && !objectChanged)
+        if (asked && target.Distance2D(destination) <= 2f && sameRadius && !objectChanged)
         {
-            if (returning != null && route == null && (returning.IsCompleted || conditions[ConditionFlag.InCombat]))
+            if (!Equals(options, movement) && HasSameRoutePreferences(options, movement))
             {
-                manager.CancelWhere(name => name == returnChainName);
-                returning = null;
-                StartRoute();
+                options = movement;
+                localRepathPending = true;
             }
 
-            return;
+            if (Equals(options, movement))
+            {
+                if (localRepathPending && CanRepathLocally())
+                {
+                    logger.Debug(
+                        "{Chain}: movement policy changed; replanning locally without Return or shards (UseMount={UseMount})",
+                        chainName,
+                        options?.UseMount?.ToString() ?? "default");
+                    Cancel();
+                    asked = true;
+                    StartRoute(localOnly: true);
+                    return;
+                }
+
+                if (!localRepathPending && returning != null && route == null && (returning.IsCompleted || conditions[ConditionFlag.InCombat]))
+                {
+                    manager.CancelWhere(name => name == returnChainName);
+                    returning = null;
+                    StartRoute();
+                }
+
+                return;
+            }
         }
 
         if (asked)
@@ -152,9 +175,22 @@ public sealed class MappingTheRealmTrip(
         }
 
         asked = false;
+        localRepathPending = false;
         returning = null;
         route = null;
     }
+
+    internal static bool HasSameRoutePreferences(MovementOptions? previous, MovementOptions? next) =>
+        previous?.UseAetherytes == next?.UseAetherytes
+        && previous?.UseAethernet == next?.UseAethernet
+        && previous?.UseWarps == next?.UseWarps;
+
+    private bool CanRepathLocally() =>
+        !conditions[ConditionFlag.BetweenAreas]
+        && !conditions[ConditionFlag.BetweenAreas51]
+        && !conditions[ConditionFlag.Casting]
+        && !conditions[ConditionFlag.Casting87]
+        && !conditions[ConditionFlag.Mounting];
 
     private bool ShouldReturnFirst(Vector3 destination) =>
         !conditions[ConditionFlag.InCombat]
@@ -165,7 +201,7 @@ public sealed class MappingTheRealmTrip(
             zones.GetZone().GetStartingPosition(),
             MappingTheRealmRoute.UnlockedShards(zones.GetZone()));
 
-    private void StartRoute() =>
+    private void StartRoute(bool localOnly = false) =>
         route = manager.Manage(MappingTheRealmRoute.Build(
             chains.Create(chainName),
             mtr,
@@ -175,7 +211,7 @@ public sealed class MappingTheRealmTrip(
             zones.GetZone().TerritoryType,
             target,
             radius,
-            options,
+            localOnly ? MappingTheRealmRoute.ForLocalRepath(options) : options,
             objectId,
             widenTo));
 }

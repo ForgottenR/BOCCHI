@@ -121,6 +121,25 @@ public class DecisionTests
     }
 
     [Fact]
+    public void LocalRepathsKeepMovementButDisableReturnAndShards()
+    {
+        MovementOptions mounted = MappingTheRealmRoute.ForLocalRepath(null);
+        Assert.Null(mounted.UseMount);
+        Assert.False(mounted.UseAetherytes);
+        Assert.False(mounted.UseAethernet);
+        Assert.False(mounted.UseWarps);
+
+        MovementOptions onFoot = MappingTheRealmRoute.ForLocalRepath(MovementOptions.OnFoot);
+        Assert.False(onFoot.UseMount);
+        Assert.False(onFoot.UseAetherytes);
+        Assert.False(onFoot.UseAethernet);
+        Assert.False(onFoot.UseWarps);
+
+        Assert.True(MappingTheRealmTrip.HasSameRoutePreferences(null, MovementOptions.OnFoot));
+        Assert.False(MappingTheRealmTrip.HasSameRoutePreferences(null, new MovementOptions { UseAethernet = false }));
+    }
+
+    [Fact]
     public void TheSpotTheHuntSwitchedToStaysFirstWhateverTheRebuildFilters()
     {
         Assert.Equal([1790u], LiveDivert.RouteStart([1820u, 1790u], 1790u, id => id == 1804u));
@@ -128,7 +147,7 @@ public class DecisionTests
         Assert.Equal([7u], LiveDivert.RouteStart([5u, 7u], null, id => id == 7u));
     }
 
-    private static MappingTheRealmTrip Trip(IChainManager manager)
+    private static MappingTheRealmTrip Trip(IChainManager manager, ICondition? conditions = null)
     {
         IChain chain = StandIn.For<IChain>(c => c
             .Answers("UseMiddleware", _ => c)
@@ -144,7 +163,7 @@ public class DecisionTests
             StandIn.For<IPathfinder>(),
             StandIn.For<Ocelot.Ipc.VNavmesh.IVNavmeshIpc>(),
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
-            StandIn.For<Dalamud.Plugin.Services.ICondition>(),
+            conditions ?? StandIn.For<Dalamud.Plugin.Services.ICondition>(),
             new QuietLog<MappingTheRealmTrips>());
     }
 
@@ -164,6 +183,30 @@ public class DecisionTests
 
         leg.Go(coffer + new Vector3(10f, 0f, 0f), 25f);
         Assert.Equal(2, Trips());
+    }
+
+    [Fact]
+    public void MovementPolicyChangesWaitForLoadingBeforeReplanningLocally()
+    {
+        bool betweenAreas = true;
+        ICondition conditions = StandIn.For<ICondition>(c => c.Answers(
+            "get_Item",
+            args => betweenAreas && args[0] is ConditionFlag.BetweenAreas));
+        IChainManager manager = StandIn.For<IChainManager>(m => m.Answers("Manage", _ => new TaskCompletionSource<ChainResult>().Task));
+        MappingTheRealmTrip leg = Trip(manager, conditions);
+        Vector3 coffer = new(100f, 0f, 100f);
+        int Trips() => ((StandIn)(object)manager).Calls.Count(c => c == "Manage");
+
+        leg.Go(coffer, 25f);
+        leg.Go(coffer, 25f, MovementOptions.OnFoot);
+        Assert.Equal(1, Trips());
+
+        betweenAreas = false;
+        leg.Go(coffer, 25f, MovementOptions.OnFoot);
+        Assert.Equal(2, Trips());
+
+        leg.Go(coffer, 25f);
+        Assert.Equal(3, Trips());
     }
 
     [Fact]
