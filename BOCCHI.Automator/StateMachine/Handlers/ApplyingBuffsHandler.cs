@@ -7,6 +7,8 @@ using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin.Services;
 using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
 using Ocelot.States;
@@ -19,6 +21,7 @@ public class ApplyingBuffsHandler
     Func<IStateMachine<BuffState>> factory,
     IBuffProvider buffs,
     IZoneProvider zones,
+    ICondition conditions,
     IAutomatorMemory memory,
     ISupportJobFactory jobs,
     IPathfinder pathfinder,
@@ -48,6 +51,11 @@ public class ApplyingBuffsHandler
             return StatePriority.Never;
         }
 
+        if (conditions[ConditionFlag.InCombat])
+        {
+            return StatePriority.Never;
+        }
+
         if (!config.ShouldAutomateBuffs || !buffs.ShouldRefreshAny() || DateTime.UtcNow < RetryAfterUtc)
         {
             return StatePriority.Never;
@@ -64,7 +72,7 @@ public class ApplyingBuffsHandler
             return StatePriority.Never;
         }
 
-        return StatePriority.MediumHigh;
+        return StatePriority.High;
     }
 
     public override void Enter()
@@ -133,10 +141,11 @@ public class ApplyingBuffsHandler
 
         if (stateMachine.State == BuffState.NoCrystalsFound)
         {
-            logger.Warning("Illegal Mode buff run aborted — no knowledge crystals nearby");
+            logger.Warning("Illegal Mode buff run aborted — no usable knowledge crystal or route nearby");
             pathfinder.Stop();
             ClearBuffLatch();
             stateMachine = null;
+            RetryAfterUtc = DateTime.UtcNow + RetryAfter;
         }
     }
 

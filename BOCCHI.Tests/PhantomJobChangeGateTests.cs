@@ -1,4 +1,5 @@
 using BOCCHI.Common.Data.SupportJobs;
+using BOCCHI.Treasure.Services;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using Xunit;
@@ -40,6 +41,24 @@ public class PhantomJobChangeGateTests : IDisposable
     {
         ICondition conditions = StandIn.For<ICondition>(s => s.Answers("get_Item", args => (ConditionFlag)args[0]! == ConditionFlag.InCombat));
         Assert.True(PhantomJobChangeGate.IsBlocked(conditions));
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void NinjaHideOwnsTheSupportJobUntilTravelAndRestoreAreFinished(
+        bool routeRequired,
+        bool stealthed,
+        bool restorePending)
+    {
+        Assert.True(NinjaHideAssist.ShouldBlockAutomaticLeveling(routeRequired, stealthed, restorePending));
+    }
+
+    [Fact]
+    public void AutomaticLevelingCanResumeAfterNinjaHideReleasesTheSupportJob()
+    {
+        Assert.False(NinjaHideAssist.ShouldBlockAutomaticLeveling(false, false, false));
     }
 
     public void Dispose()
