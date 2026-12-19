@@ -1,5 +1,6 @@
 using BOCCHI.Common.Services.Paths;
 using BOCCHI.Automator;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Buff;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Config.Fields;
@@ -145,6 +146,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
         services.AddSingleton<CriticalEncounterGeometry>();
         services.AddSingleton<IActivityNavigation, ActivityNavigation>();
         services.AddSingleton<IZoneNavigator, ZoneNavigator>();
+        services.AddSingleton<IReturnReadiness, OccultReturnReadiness>();
         services.AddSingleton<IMappingTheRealmIpc>(sp => sp.GetRequiredService<IZoneNavigator>());
         services.AddSingleton<AethernetTeleportChain>();
         services.AddSingleton<MappingTheRealmTrips>();

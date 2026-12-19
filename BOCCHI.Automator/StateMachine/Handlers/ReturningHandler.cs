@@ -388,6 +388,11 @@ public class ReturningHandler
 
     private bool IsIllegalModeMapHuntFillerActive()
     {
+        if (hunter.WaitingForSafeWindow)
+        {
+            return false;
+        }
+
         if (hunter.ManagedByIllegalModeFiller && hunter.Running && !hunter.Paused)
         {
             return true;
