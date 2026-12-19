@@ -7,6 +7,7 @@ using Ocelot.Ipc.Lifestream;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
+using Path = Ocelot.Services.Pathfinding.Path;
 
 namespace BOCCHI.Common.Data.Aethernet;
 
@@ -63,32 +64,35 @@ public static class AetheryteApproach
                     Vector3 target = nearest.GetCampStandOffPosition(current.Position);
 
                     SprintAssist.MaybeCast(sprintEnabled, zone.IsInBasecamp());
-                    StartApproachPath(pathfinder, target);
+                    if (!await StartApproachPath(pathfinder, current.Position, target, nearest.GetInteractPosition()))
+                    {
+                        return StepResult.Failure("No walkable approach to the aetheryte.");
+                    }
 
                     ChainResult result = await chains.Create($"{chainName}::CloseInWait")
                         .WaitUntil(
-                            _ =>
+                            async _ =>
                             {
                                 if (objects.LocalPlayer is not { } p)
                                 {
-                                    return ValueTask.FromResult(false);
+                                    return false;
                                 }
 
                                 if (zone.IsWithinLifestreamRange(p.Position))
                                 {
                                     pathfinder.Stop();
                                     vnav.Stop();
-                                    return ValueTask.FromResult(true);
+                                    return true;
                                 }
 
                                 // Re-issue if vnav went idle short of magenta.
                                 if (pathfinder.GetState() == PathfindingState.Idle)
                                 {
                                     Vector3 retryTarget = nearest.GetCampStandOffPosition(p.Position);
-                                    StartApproachPath(pathfinder, retryTarget);
+                                    await StartApproachPath(pathfinder, p.Position, retryTarget, nearest.GetInteractPosition());
                                 }
 
-                                return ValueTask.FromResult(false);
+                                return false;
                             },
                             ApproachTimeout,
                             TimeSpan.FromMilliseconds(150),
@@ -113,13 +117,20 @@ public static class AetheryteApproach
                 }), $"{chainName}::CloseIn");
     }
 
-    private static void StartApproachPath(IPathfinder pathfinder, Vector3 target)
+    private static async Task<bool> StartApproachPath(
+        IPathfinder pathfinder,
+        Vector3 from,
+        Vector3 standOff,
+        Vector3 interact)
     {
-        pathfinder.PathfindAndMoveTo(new PathfinderConfig(target)
+        Path? path = await AethernetNavigation.FindWalkableApproachPath(from, standOff, interact, pathfinder);
+        if (path == null)
         {
-            DistanceThreshold = AethernetNavigation.PathfindArrivalRadius,
-            ShouldSnapToFloor = false,
-        });
+            return false;
+        }
+
+        pathfinder.FollowPath(path);
+        return true;
     }
 
     /// <summary>

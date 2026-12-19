@@ -23,14 +23,30 @@ public static class ZoneGraphs
     public static Task<ZoneGraph> GetGraph(IZone zone, IPathfinder pathfinder, ILogger logger) =>
         Graphs.GetOrAdd(zone.ZoneId, _ => LoadOrBuild(zone, pathfinder, logger));
 
-    public static async Task PrepareGoal(ZoneGraph graph, IZone zone, Vector3 destination, IPathfinder pathfinder, ILogger logger)
+    public static async Task<Node> PrepareGoal(ZoneGraph graph, IZone zone, Vector3 destination, IPathfinder pathfinder, ILogger logger)
     {
         Node? activity = graph.GetActivityNodes()
-            .Where(node => node.Position.Distance2D(destination) <= 0.5f)
+            .Where(node => node.Position.Distance2D(destination) <= NavigationConstants.EventArrivalRadius)
             .MinBy(node => Vector3.DistanceSquared(node.Position, destination));
-        if (activity == null || graph.GetInboundTeleports(activity).Count > 0)
+        if (activity == null)
         {
-            return;
+            return new()
+            {
+                Type = NodeType.PotChest,
+                Position = destination,
+            };
+        }
+
+        Node goal = new()
+        {
+            Id = activity.Id,
+            Type = NodeType.PotChest,
+            Position = destination,
+            Metadata = activity.Metadata,
+        };
+        if (graph.GetInboundTeleports(activity).Count > 0)
+        {
+            return goal;
         }
 
         SemaphoreSlim gate = ConnectionGates.GetOrAdd(zone.ZoneId, _ => new SemaphoreSlim(1, 1));
@@ -39,7 +55,7 @@ public static class ZoneGraphs
         {
             if (graph.GetInboundTeleports(activity).Count > 0)
             {
-                return;
+                return goal;
             }
 
             GraphConfig config = new(pathfinder, logger)
@@ -54,6 +70,8 @@ public static class ZoneGraphs
         {
             gate.Release();
         }
+
+        return goal;
     }
 
     private static async Task<ZoneGraph> LoadOrBuild(IZone zone, IPathfinder pathfinder, ILogger logger)

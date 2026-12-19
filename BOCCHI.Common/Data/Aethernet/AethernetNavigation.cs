@@ -2,7 +2,9 @@ using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Services;
 using Ocelot.Extensions;
+using Ocelot.Services.Pathfinding;
 using System.Numerics;
+using Path = Ocelot.Services.Pathfinding.Path;
 
 namespace BOCCHI.Common.Data.Aethernet;
 
@@ -171,6 +173,33 @@ public static class AethernetNavigation
         zone.EnumerateAetherytes()
             .OrderBy(aetheryte => from.Distance2D(aetheryte.Position))
             .FirstOrDefault();
+
+    public static async Task<Path?> FindWalkableApproachPath(
+        Vector3 from,
+        Vector3 standOff,
+        Vector3 interact,
+        IPathfinder pathfinder)
+    {
+        foreach (Vector3 target in new[] { standOff, interact }.Distinct())
+        {
+            Path path = await pathfinder.Pathfind(new(target)
+            {
+                From = from,
+                AllowFlying = false,
+            });
+            if (!path.IsReachable())
+            {
+                continue;
+            }
+
+            if (path.HasEndpointWithin(target, PathfindArrivalRadius))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
 
     public static Vector3 ResolveInteractDestination(Vector3 destination, IZone zone, Vector3? from = null)
     {
