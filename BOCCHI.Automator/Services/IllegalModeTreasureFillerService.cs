@@ -155,6 +155,11 @@ public class IllegalModeTreasureFillerService
 
     private void UpdateRunningFillerHunt(bool activityNow)
     {
+        if (hunter.WaitingForSafeWindow)
+        {
+            return;
+        }
+
         if (TriageSession.IsActive(memory))
         {
             PauseHuntForYield("triage");

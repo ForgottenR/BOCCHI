@@ -186,6 +186,11 @@ public class TreasureHunterService
 
         if (config.SkipUnsafeTreasureWindows && IsUnsafeTreasureWindow())
         {
+            if (travelLeg.IsRunning || activeChain != null || pathfinder.GetState() != PathfindingState.Idle)
+            {
+                SoftStopMovement();
+            }
+
             if (EzThrottler.Throttle("TreasureHunt::IdleUnsafe", 60000))
             {
                 log.Debug("Treasure hunt idle: Unsafe window (SkipUnsafeTreasureWindows)");
