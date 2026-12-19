@@ -58,6 +58,12 @@ public class ReturningHandler
             return StatePriority.Never;
         }
 
+        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
+            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
+        {
+            return StatePriority.Never;
+        }
+
         if (memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
         {
             // Return can't be cast in combat; waiting for it here left you standing still while being hit.
@@ -89,12 +95,6 @@ public class ReturningHandler
         }
 
         if (IsIllegalModeMapHuntFillerActive())
-        {
-            return StatePriority.Never;
-        }
-
-        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
-            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
         {
             return StatePriority.Never;
         }

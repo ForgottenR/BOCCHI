@@ -22,6 +22,25 @@ public class PotChestFarmPolicyTests
     }
 
     [Fact]
+    public void PendingBuffWaitHoldsOnlyUntilTheTimeout()
+    {
+        PendingPotChestFarmMemory pending = new(new FateId(2072));
+        DateTimeOffset started = DateTimeOffset.UtcNow;
+
+        Assert.True(PotChestFarmPolicy.ShouldHoldPendingBuff(pending, hasBuff: false, started));
+        Assert.Equal(started, pending.BuffWaitStartedUtc);
+        Assert.True(PotChestFarmPolicy.ShouldHoldPendingBuff(
+            pending,
+            hasBuff: false,
+            started + PotChestFarmPolicy.BuffWaitTimeout - TimeSpan.FromMilliseconds(1)));
+        Assert.False(PotChestFarmPolicy.ShouldHoldPendingBuff(
+            pending,
+            hasBuff: false,
+            started + PotChestFarmPolicy.BuffWaitTimeout));
+        Assert.False(PotChestFarmPolicy.ShouldHoldPendingBuff(pending, hasBuff: true, started));
+    }
+
+    [Fact]
     public void OnlySuccessfulOpenChainMarksChestOpened()
     {
         PotChestFarmMemory failed = PotChestFarmMemory.CreateSmart(new FateId(2073));

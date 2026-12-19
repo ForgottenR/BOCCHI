@@ -62,6 +62,12 @@ public class ChoosingActivityHandler
             return Blocked("navigation interrupted");
         }
 
+        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
+            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
+        {
+            return Blocked("pot chest farm");
+        }
+
         if (FindOngoingCriticalEncounter() != null)
         {
             return StatePriority.Low;
@@ -78,12 +84,6 @@ public class ChoosingActivityHandler
         if (memory.TryRemember<ApplyingBuffsMemory>(out ApplyingBuffsMemory _))
         {
             return Blocked("applying buffs");
-        }
-
-        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
-            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
-        {
-            return Blocked("pot chest farm");
         }
 
         if (TriageSession.IsActive(memory))

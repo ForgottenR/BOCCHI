@@ -86,6 +86,8 @@ public sealed class WaitingForPotFateMemory;
 public sealed class PendingPotChestFarmMemory(FateId fateId)
 {
     public FateId FateId { get; } = fateId;
+
+    public DateTimeOffset BuffWaitStartedUtc { get; set; } = DateTimeOffset.MinValue;
 }
 
 public sealed class NavigationInterruptedMemory;

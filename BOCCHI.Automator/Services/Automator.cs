@@ -541,11 +541,49 @@ public class Automator
 
         if (fates.HasFate(pending.FateId))
         {
+            pending.BuffWaitStartedUtc = DateTimeOffset.MinValue;
+            return;
+        }
+
+        if (HoldPendingPotBuff(pending))
+        {
             return;
         }
 
         memory.Forget<PendingPotChestFarmMemory>();
+        if (objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) != true)
+        {
+            logger.Debug(
+                "Pot FATE {FateId} gave no Cache Me If You Can after {Seconds}s — continuing activities",
+                pending.FateId.Value,
+                PotChestFarmPolicy.BuffWaitTimeout.TotalSeconds);
+            return;
+        }
+
         TryStartPotChestFarm(pending.FateId);
+    }
+
+    private bool HoldPendingPotBuff(PendingPotChestFarmMemory pending)
+    {
+        bool hasBuff = objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) == true;
+        DateTimeOffset previousStart = pending.BuffWaitStartedUtc;
+        if (!PotChestFarmPolicy.ShouldHoldPendingBuff(pending, hasBuff, DateTimeOffset.UtcNow))
+        {
+            return false;
+        }
+
+        if (previousStart == DateTimeOffset.MinValue)
+        {
+            IllegalModeActivityWork.ForgetTravelLatches(memory);
+            memory.Forget<ReturningStateMemory>();
+            SoftStopPathfinding();
+            logger.Debug(
+                "Pot FATE {FateId} ended — holding activities for up to {Seconds}s for Cache Me If You Can",
+                pending.FateId.Value,
+                PotChestFarmPolicy.BuffWaitTimeout.TotalSeconds);
+        }
+
+        return true;
     }
 
     private void TryStartPotChestFarm(FateId fateId)
@@ -580,10 +618,23 @@ public class Automator
         bool hasTreasureBuff = objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) == true;
         if (!PotChestFarmPolicy.CanStartFarm(hasTreasureBuff))
         {
+            if (!memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory pending))
+            {
+                pending = new PendingPotChestFarmMemory(fateId);
+                memory.TryAdd(pending);
+            }
+
+            if (HoldPendingPotBuff(pending))
+            {
+                return;
+            }
+
+            memory.Forget<PendingPotChestFarmMemory>();
             logger.Debug("Pot FATE {FateId} ended without Cache Me If You Can — not starting a chest farm", fateId.Value);
             return;
         }
 
+        memory.Forget<PendingPotChestFarmMemory>();
         potChests.EnsureFreshForFarm();
         ActivityData? potFate = zone.GetPotFateData().FirstOrDefault(f => f.Id == fateId.Value);
         IReadOnlyList<PotChestData> primaryPads = potChests.GetPrimaryPads(zone, fateId.Value);

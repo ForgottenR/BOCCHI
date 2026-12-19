@@ -483,6 +483,10 @@ public class GameBehaviourTests
             new InstanceRotationRequest(),
             new QuietLog<ChoosingActivityHandler>());
 
+        memory.TryAdd(new PendingPotChestFarmMemory(new FateId(2072)));
+        Assert.Equal(StatePriority.Never, chooser.GetScore());
+        memory.Forget<PendingPotChestFarmMemory>();
+
         Assert.Equal(StatePriority.Low, chooser.GetScore());
         chooser.Handle();
 
@@ -547,6 +551,16 @@ public class GameBehaviourTests
 
         Assert.Equal(StatePriority.VeryLow, Returning(memory, waitingForSafeWindow: true).GetScore());
         Assert.Equal(StatePriority.Never, Returning(memory, waitingForSafeWindow: false).GetScore());
+    }
+
+    [Fact]
+    public void PotChestBuffWaitOutranksAQueuedReturn()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new ReturningStateMemory(TimeSpan.Zero));
+        memory.TryAdd(new PendingPotChestFarmMemory(new FateId(2072)));
+
+        Assert.Equal(StatePriority.Never, Returning(memory, waitingForSafeWindow: true).GetScore());
     }
 
     private static PathfindingHandler Pathfinding(AutomatorMemory memory, bool returnAvailable) =>

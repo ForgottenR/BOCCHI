@@ -13,6 +13,22 @@ public static class PotChestFarmPolicy
 
     public static bool CanStartFarm(bool hasBuff) => hasBuff;
 
+    public static bool ShouldHoldPendingBuff(PendingPotChestFarmMemory pending, bool hasBuff, DateTimeOffset now)
+    {
+        if (hasBuff)
+        {
+            return false;
+        }
+
+        if (pending.BuffWaitStartedUtc == DateTimeOffset.MinValue)
+        {
+            pending.BuffWaitStartedUtc = now;
+            return true;
+        }
+
+        return now - pending.BuffWaitStartedUtc < BuffWaitTimeout;
+    }
+
     public static void MarkOpenChainCompleted(PotChestFarmMemory farm, ChainResult result)
     {
         if (!result.IsSuccess)
