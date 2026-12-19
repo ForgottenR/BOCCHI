@@ -11,6 +11,7 @@ namespace BOCCHI.Automator.Services.InstanceRotation;
 public sealed class InstanceRotationService(
     IInstanceRotationRuntime runtime,
     InstanceRotationRequest request,
+    InstanceEntryQueueDiagnostics entryQueueDiagnostics,
     AutomatorConfig config,
     IChatGui chat,
     UIConfig uiConfig,
@@ -57,6 +58,7 @@ public sealed class InstanceRotationService(
             DateTimeOffset now = DateTimeOffset.UtcNow;
             InstanceRotationAction action = stateMachine.Update(now, frame, settings);
             Execute(action, frame);
+            entryQueueDiagnostics.Update(State, stateMachine.TargetTerritory, frame.TerritoryId, now);
             LogProgress(previousState, frame, now);
         }
         catch (Exception exception)
@@ -143,6 +145,7 @@ public sealed class InstanceRotationService(
                     return;
                 }
 
+                entryQueueDiagnostics.NoteAttempt(stateMachine.TargetTerritory, entryDetail, DateTimeOffset.UtcNow);
                 logger.Info("Instance rotation entry attempt {Attempt}", stateMachine.EntryAttempts);
                 break;
             case InstanceRotationAction.Resume:

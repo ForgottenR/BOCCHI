@@ -11,6 +11,7 @@ using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using BOCCHI.Treasure.Services;
+using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Command;
 using Dalamud.Plugin;
@@ -677,6 +678,10 @@ public class InstanceRotationTests
         InstanceRotationService service = new(
             runtime,
             request,
+            new InstanceEntryQueueDiagnostics(
+                StandIn.For<ICondition>(),
+                StandIn.For<IAddonLifecycle>(),
+                new QuietLog<InstanceEntryQueueDiagnostics>()),
             config,
             StandIn.For<IChatGui>(),
             new UIConfig(),

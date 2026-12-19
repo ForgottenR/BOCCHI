@@ -37,6 +37,7 @@ public static class IServiceCollectionExtensions
         services.AddSingleton<IContentExit, NativeContentExit>();
         services.AddSingleton<IInstanceTravel, DailyRoutinesInstanceTravel>();
         services.AddSingleton<IInstanceRotationRuntime, InstanceRotationRuntime>();
+        services.AddSingleton<InstanceEntryQueueDiagnostics>();
         services.AddSingleton<IInstanceRotationService, InstanceRotationService>();
         services.AddSingleton<IDynamicRenderer, AutomatorRenderer>();
         services.AddSingleton<IDynamicRenderer, CompletionistRenderer>();
