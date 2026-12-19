@@ -8,6 +8,7 @@ using Ocelot.Chain;
 using Ocelot.Chain.Extensions;
 using Ocelot.Chain.Recipes;
 using Ocelot.Extensions;
+using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
@@ -25,11 +26,11 @@ public class PathStepExecutor(
     IVNavmeshIpc vnav
 ) : IPathStepExecutor
 {
-    public Task<ChainResult> Execute(IPathStep step)
+    public Task<ChainResult> Execute(IPathStep step, MovementOptions? options = null)
     {
         IChain chain = step.PathStepData switch
         {
-            Pathfind travel => BuildPathfindChain(travel),
+            Pathfind travel => BuildPathfindChain(travel, options),
 
             Teleport(var id) => chains.Create($"ZoneNavigator.Teleport({id})")
                 .Then<AethernetTeleportChain, uint>(id),
@@ -52,14 +53,14 @@ public class PathStepExecutor(
         !zone.EnumerateAetherytes().Any(a => destination.Distance2D(a.Position) <= a.GetIdleOuterRadius() + 3f)
         && (zone.GetBuffZone() is not { } buff || !buff.IsWithinCastRadius2D(destination));
 
-    private IChain BuildPathfindChain(Pathfind travel)
+    private IChain BuildPathfindChain(Pathfind travel, MovementOptions? options)
     {
-        PathfinderConfig config = BuildPathfindConfig(travel);
+        PathfinderConfig config = BuildPathfindConfig(travel, options);
         return chains.Create($"ZoneNavigator.Pathfind({config.To():f2}, {config.DistanceThreshold:f2})")
             .Then<PathfindToChain, PathfinderConfig>(config);
     }
 
-    internal PathfinderConfig BuildPathfindConfig(Pathfind travel)
+    internal PathfinderConfig BuildPathfindConfig(Pathfind travel, MovementOptions? options)
     {
         var (destination, range) = travel;
 
@@ -68,11 +69,14 @@ public class PathStepExecutor(
             DistanceThreshold = range > 0f ? range : 2f,
             RetryDistanceThreshold = travel.RetryRange ?? 0f,
             ShouldSnapToFloor = ShouldSnapToFloorForDestination(zones.GetZone(), destination),
-            WhileMoving = () => MountWait.TryCastIfNeeded(
+            WhileMoving = options?.UseMount == false
+                ? null
+                : () => MountWait.TryCastIfNeeded(
                     conditions,
                     objects,
                     destination,
-                    preferredMountId: 0),
+                    autoMountEnabled: options?.UseMount ?? true,
+                    preferredMountId: options?.MountId ?? 0),
         };
     }
 }

@@ -6,5 +6,5 @@ namespace BOCCHI.Common.Services.Paths;
 
 public interface IZoneNavigator : IMappingTheRealmIpc
 {
-    Task<List<PathStep>> Plan(Vector3 from, Vector3 destination, bool allowReturn, bool allowAethernet = true);
+    Task<List<PathStep>> Plan(Vector3 from, Vector3 destination, bool allowReturn, bool allowAethernet = true, CancellationToken token = default);
 }

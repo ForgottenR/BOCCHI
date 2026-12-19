@@ -1,3 +1,4 @@
+using Ocelot.Extensions;
 using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
@@ -39,6 +40,11 @@ public class GraphConfig(IPathfinder pathfinder, ILogger logger)
 public static class PathReachability
 {
     public static bool IsReachable(this Path path) => path.Nodes.Count >= 2;
+
+    public static bool HasEndpointWithin(this Path path, Vector3 target, float tolerance) =>
+        path.IsReachable()
+        && path.Nodes[^1].Distance2D(target) <= tolerance
+        && MathF.Abs(path.Nodes[^1].Y - target.Y) <= tolerance;
 
     /// <summary>Path cost, or <see cref="float.PositiveInfinity"/> when vnav could not reach it.</summary>
     public static float CostOrUnreachable(this Path path) =>

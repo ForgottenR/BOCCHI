@@ -25,7 +25,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
         Node inbound = inbounds[0].Teleport;
         float walkToGoalFromInbound = inbounds[0].Cost;
 
-        (Node Departure, float WalkCost)? resolved = await ResolveDeparture(graph, start, pathfinder);
+        (Node Departure, float WalkCost, Vector3 Approach)? resolved = await ResolveDeparture(graph, start, pathfinder);
         if (resolved == null)
         {
             return null;
@@ -33,6 +33,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
 
         Node departure = resolved.Value.Departure;
         float walkToDepartureCost = resolved.Value.WalkCost;
+        Vector3 approach = resolved.Value.Approach;
 
         // Same inbound shard = no Lifestream hop on that pad. Short: walk straight.
         // Long: prefer teleporting to a *different* inbound shard (#172 Lost on the Wind),
@@ -51,6 +52,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
                     goal,
                     departure,
                     walkToDepartureCost,
+                    approach,
                     out TraversalCandidate? viaOther)
                 && viaOther != null)
             {
@@ -61,7 +63,8 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
                 start,
                 goal,
                 departure,
-                walkToDepartureCost + walkToGoalFromInbound);
+                walkToDepartureCost + walkToGoalFromInbound,
+                approach);
         }
 
         // Field → base camp via shard loses to Return; leave to ReturnTeleportWalk.
@@ -72,46 +75,51 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
 
         return new(
             walkToDepartureCost + NavigationConstants.AethernetHopCost + walkToGoalFromInbound,
-            BuildTeleportSteps(departure, inboundMeta.AetheryteId, goal, inbound, start));
+            BuildTeleportSteps(departure, inboundMeta.AetheryteId, goal, inbound, start, approach));
     }
 
-    private static async Task<(Node Departure, float WalkCost)?> ResolveDeparture(
+    private static async Task<(Node Departure, float WalkCost, Vector3 Approach)?> ResolveDeparture(
         ZoneGraph graph,
         Vector3 start,
         IPathfinder pathfinder)
     {
-        // Prefer camp aetheryte when standing in camp — never burn a vnav query just to leave base.
+        Node? departure = null;
         Node? baseCamp = graph.GetBaseCampAetheryteNode();
         if (baseCamp != null && start.Distance2D(baseCamp.Position) <= NavigationConstants.CampRadius)
         {
-            return (baseCamp, start.Distance(baseCamp.Position));
+            departure = baseCamp;
+        }
+        else if (graph.TryGetNode(start, GraphSnapRadius, out Node node) && node.IsTeleport())
+        {
+            departure = node;
+        }
+        else
+        {
+            departure = graph.GetNearestTeleport(start);
         }
 
-        // Snap to teleport nodes only (not FATE/CE nodes).
-        if (graph.TryGetNode(start, GraphSnapRadius, out Node node) && node.IsTeleport())
-        {
-            return (node, start.Distance(node.Position));
-        }
-
-        Node? nearest = graph.GetNearestTeleport(start);
-        if (nearest == null)
-        {
-            return null;
-        }
-
-        Vector3 approach = nearest.GetCampStandOffPosition(start);
-        Path walkToNearestTeleportPath = await pathfinder.Pathfind(new(approach)
-        {
-            From = start,
-            AllowFlying = false
-        });
-
-        if (!walkToNearestTeleportPath.IsReachable())
+        if (departure == null)
         {
             return null;
         }
 
-        return (nearest, walkToNearestTeleportPath.Distance);
+        Vector3 approach = departure.GetCampStandOffPosition(start);
+        if (start.Distance2D(departure.Position) <= DefaultLifestreamReadyRadius())
+        {
+            return (departure, 0f, approach);
+        }
+
+        Path? path = await AethernetNavigation.FindWalkableApproachPath(
+            start,
+            approach,
+            departure.GetInteractPosition(),
+            pathfinder);
+        if (path == null)
+        {
+            return null;
+        }
+
+        return (departure, path.Distance, path.Nodes[^1]);
     }
 
     private static bool IsSameAetheryte(Node departure, Node inbound, TeleportNodeMetadata inboundMeta)
@@ -131,6 +139,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
         Node goal,
         Node departure,
         float walkToDepartureCost,
+        Vector3 approach,
         out TraversalCandidate? candidate)
     {
         candidate = null;
@@ -157,7 +166,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
             float cost = walkToDepartureCost + NavigationConstants.AethernetHopCost + walkFromAlt;
             TraversalCandidate option = new(
                 cost,
-                BuildTeleportSteps(departure, altMeta.AetheryteId, goal, altInbound, start));
+                BuildTeleportSteps(departure, altMeta.AetheryteId, goal, altInbound, start, approach));
             if (best == null || option.TotalCost < best.TotalCost)
             {
                 best = option;
@@ -182,10 +191,11 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
         Vector3 start,
         Node goal,
         Node departure,
-        float cost)
+        float cost,
+        Vector3 approach)
     {
         List<PathStep> steps = [];
-        Vector3 standOff = departure.GetCampStandOffPosition(start);
+        Vector3 standOff = approach;
         float ready = DefaultLifestreamReadyRadius();
         if (start.Distance2D(departure.Position) > ready
             && start.Distance2D(standOff) > AethernetNavigation.PathfindArrivalRadius + 0.5f)
@@ -206,7 +216,8 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
         uint aetheryteId,
         Node goal,
         Node inbound,
-        Vector3 start)
+        Vector3 start,
+        Vector3 approach)
     {
         List<PathStep> steps = [];
 
@@ -214,7 +225,7 @@ public class WalkTeleportWalkCalculator : IGraphCandidateCalculator
         float ready = DefaultLifestreamReadyRadius();
         if (start.Distance2D(departure.Position) > ready)
         {
-            Vector3 standOff = departure.GetCampStandOffPosition(start);
+            Vector3 standOff = approach;
             if (start.Distance2D(standOff) > AethernetNavigation.PathfindArrivalRadius + 0.5f)
             {
                 steps.Add(PathStep.Pathfind(standOff, AethernetNavigation.PathfindArrivalRadius));
