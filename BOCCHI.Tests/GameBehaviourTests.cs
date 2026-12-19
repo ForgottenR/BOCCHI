@@ -5,14 +5,17 @@ using BOCCHI.Common.Data.Goals;
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
 using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Automator.Services.PotTreasure;
 using BOCCHI.Automator.StateMachine.Handlers;
+using BOCCHI.Buff.Services;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
 using BOCCHI.Common.Data.MobFarmer;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.StateMemory;
+using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
 using BOCCHI.Fates.Services;
@@ -24,12 +27,19 @@ using Dalamud.Game.ClientState.Fates;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
+using Ocelot.Chain;
 using Ocelot.Extensions;
 using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.Ipc.RotationSolverReborn;
+using Ocelot.Ipc.VNavmesh;
+using Ocelot.Rotation.Services;
 using Ocelot.Services.Data;
+using Ocelot.Services.Gate;
 using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
 using Ocelot.Services.PlayerState;
+using Ocelot.Services.PluginStatus;
 using Ocelot.Services.Translation;
 using Ocelot.States;
 using Ocelot.Windows;
@@ -394,6 +404,208 @@ public class GameBehaviourTests
 
         Assert.Equal(expectedX, session.Origin.X);
     }
+
+    [Fact]
+    public void RevivalDiscardsTheOldRouteButKeepsTheGoal()
+    {
+        AutomatorMemory memory = new();
+        bool dead = true;
+        ICondition conditions = StandIn.For<ICondition>(c => c.Answers(
+            "get_Item",
+            args => dead && (ConditionFlag)args[0]! == ConditionFlag.Unconscious));
+        IPlayer player = StandIn.For<IPlayer>(p => p.Answers("Conditions", conditions));
+        IGoal goal = StandIn.For<IGoal>(g => g.Answers("GoalType", new FateGoal(new FateId(1968))));
+        IPathCalculator calculator = StandIn.For<IPathCalculator>(c => c.Answers(
+            "Calculate",
+            Task.FromResult(PathCalculationResult.NoTravelNeeded())));
+        memory.TryAdd(new GoalMemory(goal));
+        memory.TryAdd(new GoalPathStepMemory(goal, calculator));
+        DeadHandler handler = new(
+            player,
+            memory,
+            StandIn.For<IPathfinder>(),
+            StandIn.For<IChainManager>(),
+            RotationController(memory));
+
+        handler.Enter();
+        memory.TryAdd(new GoalPathStepMemory(goal, calculator));
+        dead = false;
+        handler.Exit(AutomatorState.Pathfinding);
+
+        Assert.False(memory.TryRemember<GoalPathStepMemory>(out _));
+        Assert.True(memory.TryRemember<GoalMemory>(out _));
+    }
+
+    [Fact]
+    public void StartingInsideAnOngoingCeAdoptsItInsteadOfChoosingAnotherActivity()
+    {
+        AutomatorMemory memory = new();
+        Vector3 position = new(1f, 44f, 1f);
+        CriticalEncounter encounter = (CriticalEncounter)System.Runtime.CompilerServices.RuntimeHelpers
+            .GetUninitializedObject(typeof(CriticalEncounter));
+        typeof(CriticalEncounter).GetField(nameof(CriticalEncounter.Id))!
+            .SetValue(encounter, new CriticalEncounterId(39));
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.State))!
+            .SetValue(encounter, DynamicEventState.Battle);
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.Radius))!
+            .SetValue(encounter, 34f);
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.RegistrationCenter))!
+            .SetValue(encounter, Vector3.Zero);
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.AreaShape))!
+            .SetValue(encounter, ActivityAreaShape.Circle);
+        ICriticalEncounterContext context = StandIn.For<ICriticalEncounterContext>();
+        ICriticalEncounterRepository repository = StandIn.For<ICriticalEncounterRepository>(r =>
+            r.Answers("SnapshotWithoutForkedTower", new List<CriticalEncounter> { encounter }));
+        IGoal goal = StandIn.For<IGoal>(g => g.Answers("GoalType", new CriticalEncounterGoal(new CriticalEncounterId(39))));
+        IObjectTable objects = StandIn.For<IObjectTable>(o => o.Answers(
+            "LocalPlayer",
+            StandIn.For<IPlayerCharacter>(p => p.Answers("Position", position))));
+        ChoosingActivityHandler chooser = new(
+            memory,
+            StandIn.For<IAutomatorContext>(),
+            StandIn.For<IFateRepository>(),
+            StandIn.For<IGoalFactory>(f => f.Answers("CriticalEncounter", goal)),
+            StandIn.For<IBuffProvider>(b => b.Answers("ShouldRefreshAny", true)),
+            new BuffConfig { ShouldAutomateBuffs = true },
+            new AutomatorConfig { ShouldDoCriticalEncounters = true },
+            new FatesConfig(),
+            new PotsConfig(),
+            StandIn.For<IFateScorer>(),
+            StandIn.For<IPotCycleTracker>(),
+            OccultCrescent(),
+            StandIn.For<IFieldNoteTracker>(),
+            StandIn.For<IStartableCriticalEncounterFinder>(),
+            context,
+            repository,
+            new CriticalEncountersConfig(),
+            objects,
+            StandIn.For<IForkedTowerRegistration>(),
+            new InstanceRotationRequest(),
+            new QuietLog<ChoosingActivityHandler>());
+
+        Assert.Equal(StatePriority.Low, chooser.GetScore());
+        chooser.Handle();
+
+        Assert.True(memory.TryRemember(out GoalMemory chosen));
+        Assert.Equal(new CriticalEncounterGoal(new CriticalEncounterId(39)), chosen.Goal.GoalType);
+        Assert.True(memory.TryRemember(out CommittedCriticalEncounterMemory committed));
+        Assert.True(committed.IsFor(new CriticalEncounterId(39)));
+        InCriticalEncounterHandler combat = new(
+            memory,
+            context,
+            repository,
+            objects,
+            StandIn.For<ICondition>(),
+            StandIn.For<IPathfinder>(),
+            new MappingTheRealmTrips(null!, null!, null!, null!, null!, null!, null!, null!, null!),
+            RotationController(memory),
+            StandIn.For<IPlayer>(),
+            new AutomatorConfig(),
+            new QuietLog<InCriticalEncounterHandler>());
+        Assert.Equal(StatePriority.VeryHigh, combat.GetScore());
+    }
+
+    [Fact]
+    public void ReturnBecomingAvailableDropsTheStaleRouteOnce()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new GoalPathStepMemory(
+            StandIn.For<IGoal>(),
+            StandIn.For<IPathCalculator>(c => c.Answers(
+                "Calculate",
+                Task.FromResult(PathCalculationResult.Planned([PathStep.Pathfind(Vector3.One, 5f)])))),
+            canReturnWhenPlanned: false));
+        PathfindingHandler handler = Pathfinding(memory, returnAvailable: true);
+
+        handler.Handle();
+
+        Assert.False(memory.TryRemember<GoalPathStepMemory>(out _));
+    }
+
+    [Fact]
+    public void ReturnBeingAvailableAtPlanningDoesNotForceAnotherPlan()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new GoalPathStepMemory(
+            StandIn.For<IGoal>(),
+            StandIn.For<IPathCalculator>(c => c.Answers(
+                "Calculate",
+                Task.FromResult(PathCalculationResult.Planned([PathStep.Pathfind(Vector3.One, 5f)])))),
+            canReturnWhenPlanned: true));
+        PathfindingHandler handler = Pathfinding(memory, returnAvailable: true);
+
+        handler.Handle();
+
+        Assert.True(memory.TryRemember<GoalPathStepMemory>(out _));
+    }
+
+    [Fact]
+    public void UnsafeWeatherDoesNotSuppressReturningForever()
+    {
+        AutomatorMemory memory = new();
+        memory.TryAdd(new IdleStateMemory(TimeSpan.Zero));
+
+        Assert.Equal(StatePriority.VeryLow, Returning(memory, waitingForSafeWindow: true).GetScore());
+        Assert.Equal(StatePriority.Never, Returning(memory, waitingForSafeWindow: false).GetScore());
+    }
+
+    private static PathfindingHandler Pathfinding(AutomatorMemory memory, bool returnAvailable) =>
+        new(
+            memory,
+            StandIn.For<IPathStepExecutor>(e => e.Answers("Execute", Task.FromResult(ChainResult.Success()))),
+            StandIn.For<IChainManager>(),
+            StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", StandIn.For<IPlayerCharacter>())),
+            StandIn.For<IPathfinder>(),
+            StandIn.For<ITargetManager>(),
+            OccultCrescent(),
+            new AutomatorConfig(),
+            StandIn.For<IMappingTheRealmIpc>(),
+            StandIn.For<IReturnReadiness>(r => r.Answers("CanCastSoon", returnAvailable)),
+            new UIConfig(),
+            StandIn.For<ICondition>(),
+            StandIn.For<IChatGui>(),
+            StandIn.For<ITranslator<MainWindow>>(),
+            RotationController(memory),
+            new QuietLog<PathfindingHandler>());
+
+    private static ReturningHandler Returning(AutomatorMemory memory, bool waitingForSafeWindow) =>
+        new(
+            memory,
+            StandIn.For<IAutomatorContext>(a => a.Answers("get_Enabled", true)),
+            OccultCrescent(z => z.Answers("IsInBasecamp", false)),
+            StandIn.For<ICondition>(),
+            StandIn.For<IAddonLifecycle>(),
+            StandIn.For<IFateRepository>(f => f.Answers("Snapshot", new List<Fate>())),
+            StandIn.For<ICriticalEncounterRepository>(r => r.Answers("SnapshotWithoutForkedTower", new List<CriticalEncounter>())),
+            StandIn.For<IPlayer>(),
+            StandIn.For<IGateService>(),
+            RotationController(memory),
+            StandIn.For<ITreasureHunter>(h => h
+                .Answers("get_ManagedByIllegalModeFiller", true)
+                .Answers("get_Running", true)
+                .Answers("get_Paused", false)
+                .Answers("get_WaitingForSafeWindow", waitingForSafeWindow)),
+            StandIn.For<IPathfinder>(),
+            StandIn.For<IVNavmeshIpc>(),
+            StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", StandIn.For<IPlayerCharacter>())),
+            new AutomatorConfig(),
+            new QuietLog<ReturningHandler>());
+
+    private static AutoRotationController RotationController(AutomatorMemory memory) =>
+        new(
+            StandIn.For<ICombatRotationSession>(),
+            new AutomatorConfig(),
+            new UIConfig(),
+            StandIn.For<IPlayer>(),
+            StandIn.For<IChatGui>(),
+            StandIn.For<ICriticalEncounterContext>(),
+            StandIn.For<IFateContext>(),
+            StandIn.For<IPluginStatus>(),
+            StandIn.For<IRotationSolverRebornIpc>(),
+            StandIn.For<ISupportJobFactory>(),
+            memory,
+            new QuietLog<AutoRotationController>(),
+            StandIn.For<ITranslator<AutoRotationController>>());
 
     private static MobFarmerService Farmer(RecordingCombat combat, Func<FarmerPhase> phase)
     {

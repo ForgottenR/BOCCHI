@@ -10,7 +10,9 @@ using BOCCHI.Common.Data.Goals;
 using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
+using Dalamud.Plugin.Services;
 using ECommons.Throttlers;
+using Ocelot.Extensions;
 using Ocelot.Services.Logger;
 using Ocelot.States.Score;
 
@@ -32,6 +34,10 @@ public class ChoosingActivityHandler
     IZoneProvider zones,
     IFieldNoteTracker fieldNotes,
     IStartableCriticalEncounterFinder startableCriticalEncounters,
+    ICriticalEncounterContext criticalEncounters,
+    ICriticalEncounterRepository criticalEncounterRepository,
+    CriticalEncountersConfig criticalEncountersConfig,
+    IObjectTable objects,
     IForkedTowerRegistration forkedTower,
     InstanceRotationRequest rotationRequest,
     ILogger<ChoosingActivityHandler> logger
@@ -54,6 +60,11 @@ public class ChoosingActivityHandler
         if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _))
         {
             return Blocked("navigation interrupted");
+        }
+
+        if (FindOngoingCriticalEncounter() != null)
+        {
+            return StatePriority.Low;
         }
 
         if (buffConfig.ShouldAutomateBuffs
@@ -120,6 +131,15 @@ public class ChoosingActivityHandler
 
         if (!PotsOnly)
         {
+            CriticalEncounter? ongoing = FindOngoingCriticalEncounter();
+            if (ongoing != null)
+            {
+                memory.TryAdd(new GoalMemory(goalFactory.CriticalEncounter(ongoing.Id)));
+                memory.TryAdd(new CommittedCriticalEncounterMemory(ongoing.Id));
+                logger.Info("Chose ongoing CE {Id} ({Name}) — already in progress", ongoing.Id.Value, ongoing.Name);
+                return;
+            }
+
             CriticalEncounter? criticalEncounter = startableCriticalEncounters.FindStartable();
             if (criticalEncounter != null)
             {
@@ -140,6 +160,29 @@ public class ChoosingActivityHandler
         }
 
         TryChoosePotPreposition();
+    }
+
+    private CriticalEncounter? FindOngoingCriticalEncounter()
+    {
+        if (PotsOnly
+            || !automatorConfig.ShouldDoCriticalEncounters
+            || objects.LocalPlayer is not { } player)
+        {
+            return null;
+        }
+
+        CriticalEncounterId? current = criticalEncounters.GetRegisteredOrActiveCriticalEncounterId();
+        return criticalEncounterRepository.SnapshotWithoutForkedTower()
+            .Where(ce => ce.IsActive() && criticalEncountersConfig.IsCriticalEncounterEnabled(ce.Id.Value))
+            .Where(ce => current == ce.Id
+                         || NavigationConstants.IsInsideCriticalEncounterRegistrationArea(
+                             ce.RegistrationCenter,
+                             ce.Radius,
+                             ce.AreaShape,
+                             player.Position))
+            .OrderBy(ce => player.Position.Distance2D(ce.RegistrationCenter))
+            .FirstOrDefault(ce => !automatorContext.IsCompletionist
+                                  || fieldNotes.ShouldPursueCriticalEncounter(ce.Id.Value));
     }
 
     private Fate? FindStartableFate()

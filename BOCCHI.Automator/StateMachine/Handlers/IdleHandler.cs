@@ -156,7 +156,7 @@ public class IdleHandler(
         memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _);
 
     private bool IsIllegalModeMapHuntFillerActive() =>
-        hunter.ManagedByIllegalModeFiller && hunter.Running && !hunter.Paused;
+        hunter.ManagedByIllegalModeFiller && hunter.Running && !hunter.Paused && !hunter.WaitingForSafeWindow;
 
     private static void ShuffleInPlace(List<Vector3> list)
     {

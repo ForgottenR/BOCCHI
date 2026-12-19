@@ -1,6 +1,7 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Automator.Services.InstanceRotation;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Automator.Services.PotTreasure;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -52,6 +53,7 @@ public class Automator
     PotChestLocationSyncService potChests,
     ITranslator<MainWindow> translator,
     IMappingTheRealmIpc mtr,
+    IReturnReadiness returnReadiness,
     IInstanceRotationReadiness rotationReadiness,
     ILogger<Automator> logger
 ) : IAutomator, IOnUpdate, IOnStop
@@ -381,6 +383,13 @@ public class Automator
             return;
         }
 
+        if (objects.LocalPlayer is { IsDead: true })
+        {
+            StateMachine.Update();
+            LogStateTransitionIfNeeded();
+            return;
+        }
+
         if (SuspendedForShopping)
         {
             return;
@@ -453,7 +462,11 @@ public class Automator
                      && !memory.TryRemember<CommittedFateMemory>(out CommittedFateMemory _)
                      && !memory.TryRemember<ApplyingBuffsMemory>(out ApplyingBuffsMemory _))
             {
-                memory.TryAdd(new GoalPathStepMemory(goal.Goal, calculator, automatorConfig.StopAfterReturn));
+                memory.TryAdd(new GoalPathStepMemory(
+                    goal.Goal,
+                    calculator,
+                    automatorConfig.StopAfterReturn,
+                    returnReadiness.CanCastSoon()));
             }
         }
 

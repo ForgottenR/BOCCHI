@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
@@ -37,6 +38,7 @@ public class PathfindingHandler
     IZoneProvider zones,
     AutomatorConfig config,
     IMappingTheRealmIpc mtr,
+    IReturnReadiness returnReadiness,
     UIConfig uiConfig,
     ICondition conditions,
     IChatGui chat,
@@ -134,6 +136,16 @@ public class PathfindingHandler
         }
 
         path.Update();
+
+        if (!path.CanReturnWhenPlanned
+            && path.GetNextPathStep() != null
+            && !conditions[ConditionFlag.InCombat]
+            && returnReadiness.CanCastSoon()
+            && !memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
+        {
+            ReplanAfterPathCancel("Return became available — replanning from current position");
+            return;
+        }
 
         if (path.RoutingFailed && currentPathTask == null)
         {

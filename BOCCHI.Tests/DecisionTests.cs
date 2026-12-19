@@ -1,14 +1,26 @@
 using System.Numerics;
+using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.StateMachine.Handlers;
+using BOCCHI.Buff.Data;
+using BOCCHI.Buff.Services;
 using BOCCHI.Common.Config;
+using BOCCHI.Common.Data.KnowledgeCrystals;
+using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Data.Mobs;
+using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services.Logging;
 using BOCCHI.Common.Services.Paths;
 using BOCCHI.Services;
 using BOCCHI.Treasure.Hunt;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Services;
 using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.States;
 using Ocelot.Rotation.Services;
 using Ocelot.Config;
 using Ocelot.Chain;
@@ -20,6 +32,46 @@ namespace BOCCHI.Tests;
 
 public class DecisionTests
 {
+    [Fact]
+    public void BuffRefreshOutranksOrdinaryTravelWithoutOutrankingCombat()
+    {
+        ApplyingBuffsHandler handler = BuffHandler(inCombat: false);
+
+        Assert.Equal(StatePriority.High, handler.GetScore());
+        Assert.True(StatePriority.High < StatePriority.VeryHigh);
+    }
+
+    [Fact]
+    public void BuffRefreshDoesNotStartDuringCombat()
+    {
+        ApplyingBuffsHandler handler = BuffHandler(inCombat: true);
+
+        Assert.Equal(StatePriority.Never, handler.GetScore());
+    }
+
+    private static ApplyingBuffsHandler BuffHandler(bool inCombat)
+    {
+        Vector3 crystalPosition = new(836.07f, 73.12f, -709.45f);
+        ICondition conditions = StandIn.For<ICondition>(c => c.Answers(
+            "get_Item",
+            args => inCombat && (ConditionFlag)args[0]! == ConditionFlag.InCombat));
+        IZone zone = StandIn.For<IZone>(z => z
+            .Answers("IsOccultCrescentZone", true)
+            .Answers("GetNearbyKnowledgeCrystals", new List<KnowledgeCrystalData> { new() { Position = crystalPosition } }));
+        Assert.NotEmpty(zone.GetNearbyKnowledgeCrystals());
+        Assert.Equal(inCombat, conditions[ConditionFlag.InCombat]);
+        return new ApplyingBuffsHandler(
+            () => StandIn.For<IStateMachine<BuffState>>(),
+            StandIn.For<IBuffProvider>(b => b.Answers("ShouldRefreshAny", true)),
+            StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
+            conditions,
+            new AutomatorMemory(),
+            StandIn.For<ISupportJobFactory>(),
+            StandIn.For<IPathfinder>(),
+            new BuffConfig { ShouldAutomateBuffs = true },
+            new QuietLog<ApplyingBuffsHandler>());
+    }
+
     [Fact]
     public void ReturnDelaysAreDisabled()
     {
