@@ -1,12 +1,27 @@
 using System.Numerics;
+using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services;
+using BOCCHI.Automator.StateMachine.Handlers;
+using BOCCHI.Buff.Data;
+using BOCCHI.Buff.Services;
 using BOCCHI.Common.Config;
+using BOCCHI.Common.Data.KnowledgeCrystals;
+using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Data.Mobs;
+using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services.Logging;
 using BOCCHI.Common.Services.Paths;
+using BOCCHI.Services;
 using BOCCHI.Treasure.Hunt;
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Services;
 using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.States;
+using Ocelot.Rotation.Services;
 using Ocelot.Config;
 using Ocelot.Chain;
 using Ocelot.Chain.Middleware.Step;
@@ -17,6 +32,80 @@ namespace BOCCHI.Tests;
 
 public class DecisionTests
 {
+    [Fact]
+    public void BuffRefreshOutranksOrdinaryTravelWithoutOutrankingCombat()
+    {
+        ApplyingBuffsHandler handler = BuffHandler(inCombat: false);
+
+        Assert.Equal(StatePriority.High, handler.GetScore());
+        Assert.True(StatePriority.High < StatePriority.VeryHigh);
+    }
+
+    [Fact]
+    public void BuffRefreshDoesNotStartDuringCombat()
+    {
+        ApplyingBuffsHandler handler = BuffHandler(inCombat: true);
+
+        Assert.Equal(StatePriority.Never, handler.GetScore());
+    }
+
+    private static ApplyingBuffsHandler BuffHandler(bool inCombat)
+    {
+        Vector3 crystalPosition = new(836.07f, 73.12f, -709.45f);
+        ICondition conditions = StandIn.For<ICondition>(c => c.Answers(
+            "get_Item",
+            args => inCombat && (ConditionFlag)args[0]! == ConditionFlag.InCombat));
+        IZone zone = StandIn.For<IZone>(z => z
+            .Answers("IsOccultCrescentZone", true)
+            .Answers("GetNearbyKnowledgeCrystals", new List<KnowledgeCrystalData> { new() { Position = crystalPosition } }));
+        Assert.NotEmpty(zone.GetNearbyKnowledgeCrystals());
+        Assert.Equal(inCombat, conditions[ConditionFlag.InCombat]);
+        return new ApplyingBuffsHandler(
+            () => StandIn.For<IStateMachine<BuffState>>(),
+            StandIn.For<IBuffProvider>(b => b.Answers("ShouldRefreshAny", true)),
+            StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
+            conditions,
+            new AutomatorMemory(),
+            StandIn.For<ISupportJobFactory>(),
+            StandIn.For<IPathfinder>(),
+            new BuffConfig { ShouldAutomateBuffs = true },
+            new QuietLog<ApplyingBuffsHandler>());
+    }
+
+    [Fact]
+    public void ReturnDelaysAreDisabled()
+    {
+        Assert.Equal(TimeSpan.Zero, ReturnDelay.Roll(new AutomatorConfig()));
+    }
+
+    [Fact]
+    public void NativeBmrModesKeepTheJobRotationAndUseTheNativeBackend()
+    {
+        AutomatorConfig config = new() { CombatAutorotation = CombatAutorotation.RotationSolverRebornBmrNative };
+        CombatRotationRecipe recipe = CombatAutorotationSetup.ToRecipe(config);
+
+        Assert.Equal(JobRotationBackendKind.RotationSolverReborn, recipe.Job);
+        Assert.Equal(CombatAiKind.BmrNative, recipe.CombatAi);
+        Assert.True(recipe.ManualTargeting);
+    }
+
+    [Fact]
+    public void NativeTargetingUsesThePackCentroidAndPrioritizesDangerousEnemies()
+    {
+        NativeTargetCandidate[] candidates =
+        [
+            new(1, new Vector3(0f, 0f, 0f)),
+            new(2, new Vector3(10f, 0f, 0f)),
+            new(3, new Vector3(100f, 0f, 0f)),
+        ];
+
+        Assert.Equal(1, NativeTargetSelector.Choose(candidates));
+
+        candidates[2] = candidates[2] with { IsDangerous = true };
+        Assert.Equal(2, NativeTargetSelector.Choose(candidates));
+        Assert.Equal(-1, NativeTargetSelector.Choose([]));
+    }
+
     [Fact]
     public void ShortTripsSkipShardsAndKeepTheCallersOptions()
     {
@@ -32,6 +121,25 @@ public class DecisionTests
     }
 
     [Fact]
+    public void LocalRepathsKeepMovementButDisableReturnAndShards()
+    {
+        MovementOptions mounted = MappingTheRealmRoute.ForLocalRepath(null);
+        Assert.Null(mounted.UseMount);
+        Assert.False(mounted.UseAetherytes);
+        Assert.False(mounted.UseAethernet);
+        Assert.False(mounted.UseWarps);
+
+        MovementOptions onFoot = MappingTheRealmRoute.ForLocalRepath(MovementOptions.OnFoot);
+        Assert.False(onFoot.UseMount);
+        Assert.False(onFoot.UseAetherytes);
+        Assert.False(onFoot.UseAethernet);
+        Assert.False(onFoot.UseWarps);
+
+        Assert.True(MappingTheRealmTrip.HasSameRoutePreferences(null, MovementOptions.OnFoot));
+        Assert.False(MappingTheRealmTrip.HasSameRoutePreferences(null, new MovementOptions { UseAethernet = false }));
+    }
+
+    [Fact]
     public void TheSpotTheHuntSwitchedToStaysFirstWhateverTheRebuildFilters()
     {
         Assert.Equal([1790u], LiveDivert.RouteStart([1820u, 1790u], 1790u, id => id == 1804u));
@@ -39,7 +147,7 @@ public class DecisionTests
         Assert.Equal([7u], LiveDivert.RouteStart([5u, 7u], null, id => id == 7u));
     }
 
-    private static MappingTheRealmTrip Trip(IChainManager manager)
+    private static MappingTheRealmTrip Trip(IChainManager manager, ICondition? conditions = null)
     {
         IChain chain = StandIn.For<IChain>(c => c
             .Answers("UseMiddleware", _ => c)
@@ -55,8 +163,7 @@ public class DecisionTests
             StandIn.For<IPathfinder>(),
             StandIn.For<Ocelot.Ipc.VNavmesh.IVNavmeshIpc>(),
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
-            StandIn.For<Dalamud.Plugin.Services.ICondition>(),
-            StandIn.For<Dalamud.Plugin.Services.IGameGui>(),
+            conditions ?? StandIn.For<Dalamud.Plugin.Services.ICondition>(),
             new QuietLog<MappingTheRealmTrips>());
     }
 
@@ -76,6 +183,30 @@ public class DecisionTests
 
         leg.Go(coffer + new Vector3(10f, 0f, 0f), 25f);
         Assert.Equal(2, Trips());
+    }
+
+    [Fact]
+    public void MovementPolicyChangesWaitForLoadingBeforeReplanningLocally()
+    {
+        bool betweenAreas = true;
+        ICondition conditions = StandIn.For<ICondition>(c => c.Answers(
+            "get_Item",
+            args => betweenAreas && args[0] is ConditionFlag.BetweenAreas));
+        IChainManager manager = StandIn.For<IChainManager>(m => m.Answers("Manage", _ => new TaskCompletionSource<ChainResult>().Task));
+        MappingTheRealmTrip leg = Trip(manager, conditions);
+        Vector3 coffer = new(100f, 0f, 100f);
+        int Trips() => ((StandIn)(object)manager).Calls.Count(c => c == "Manage");
+
+        leg.Go(coffer, 25f);
+        leg.Go(coffer, 25f, MovementOptions.OnFoot);
+        Assert.Equal(1, Trips());
+
+        betweenAreas = false;
+        leg.Go(coffer, 25f, MovementOptions.OnFoot);
+        Assert.Equal(2, Trips());
+
+        leg.Go(coffer, 25f);
+        Assert.Equal(3, Trips());
     }
 
     [Fact]

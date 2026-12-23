@@ -1,3 +1,4 @@
+using BOCCHI.Automator.Services;
 using BOCCHI.Common.Data.Aethernet;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.CriticalEncounters;
@@ -29,26 +30,64 @@ public class PathCalculator
     ICondition conditions,
     CriticalEncounterGeometry geometry,
     IVNavmeshIpc vnav,
+    IZoneNavigator navigator,
     ILogger<PathCalculator> logger
 ) : IPathCalculator
 {
     // One seed per session: you keep your spot in a CE when the route is planned again, and players don't share one.
     private static readonly int SessionSeed = Random.Shared.Next();
 
-    public Task<PathCalculationResult> Calculate(IGoal goal)
+    public async Task<PathCalculationResult> CalculateToPosition(Vector3 destination, float arrivalRange) =>
+        await CalculateToPositionCore(destination, arrivalRange);
+
+    private async Task<PathCalculationResult> CalculateToPositionCore(Vector3 destination, float arrivalRange)
+    {
+        if (objects.LocalPlayer is not { } player)
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        Vector3 from = player.Position;
+        OccultCrescentHelper.SnapshotAethernetUnlocks();
+
+        IZone zone = zones.GetZone();
+        if (!zone.IsOccultCrescentZone())
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        bool preferReturn = IsReturnPreferredNow(from, destination, zone.GetStartingPosition());
+        float distance = from.Distance2D(destination);
+        if (distance <= arrivalRange)
+        {
+            return PathCalculationResult.NoTravelNeeded();
+        }
+
+        List<PathStep> steps = await Plan(from, destination, zone.GetStartingPosition(), preferReturn);
+
+        logger.Debug(
+            "Position path planned: {Count} step(s) toward {Pos:F0} ({Dist:F0}y)",
+            steps.Count,
+            destination,
+            distance);
+
+        return PathCalculationResult.Planned(steps);
+    }
+
+    public async Task<PathCalculationResult> Calculate(IGoal goal)
     {
         try
         {
-            return Task.FromResult(CalculateCore(goal));
+            return await CalculateCore(goal);
         }
         catch (Exception ex)
         {
             logger.Error(ex, "Path calculation faulted for {Goal}", goal.GoalType);
-            return Task.FromResult(PathCalculationResult.Failed());
+            return PathCalculationResult.Failed();
         }
     }
 
-    private PathCalculationResult CalculateCore(IGoal goal)
+    private async Task<PathCalculationResult> CalculateCore(IGoal goal)
     {
         if (objects.LocalPlayer is not { } player)
         {
@@ -68,13 +107,12 @@ public class PathCalculator
             && fateContext.GetFateId() == fateGoal.id
             && (!config.CombatAutorotation.UsesCombatAutomation()
                 || fateContext.IsInCombatWith(fateGoal.id)
-                || IsWithinFateAiHandoff(from, fateGoal.id)))
+                || IsWithinFateAiHandoff(fateGoal.id)))
         {
             logger.Debug("Already inside target FATE.");
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        bool preferReturn = IsReturnPreferredNow();
         if (GetGoalPosition(goal, zone) is not { } goalPosition)
         {
             logger.Error("No zone data for {Goal}", goal.GoalType);
@@ -82,6 +120,7 @@ public class PathCalculator
         }
 
         Vector3 pathGoal = goalPosition;
+        bool preferReturn = IsReturnPreferredNow(from, pathGoal, zone.GetStartingPosition());
         Vector3? potPrepositionStandOff = null;
         if (goal.GoalType is FateGoal liveFateGoal
             && fates.Snapshot().FirstOrDefault(f => f.Id.Value == liveFateGoal.id.Value) is { } liveFate)
@@ -162,7 +201,7 @@ public class PathCalculator
             return PathCalculationResult.NoTravelNeeded();
         }
 
-        List<PathStep> resolvedSteps = Plan(
+        List<PathStep> resolvedSteps = await Plan(
             from,
             pathGoal,
             zone.GetStartingPosition(),
@@ -259,22 +298,40 @@ public class PathCalculator
         var _ => null
     };
 
-    private bool IsWithinFateAiHandoff(Vector3 player, FateId id)
+    private bool IsWithinFateAiHandoff(FateId id)
     {
-        float nearest = float.MaxValue;
-        foreach (IBattleNpc target in fateContext.GetTargets())
+        if (objects.LocalPlayer is not { } player)
         {
-            nearest = MathF.Min(nearest, player.Distance2D(target.Position) - target.HitboxRadius);
+            return false;
         }
 
-        Fate? live = fates.Snapshot().FirstOrDefault(f => f.Id.Value == id.Value);
-        float toCenter = live != null ? player.Distance2D(live.Position) : float.MaxValue;
-        return NavigationConstants.IsWithinFateAiHandoff(toCenter, nearest);
+        return FateCombatApproach.Evaluate(fateContext, fates, player, id).ShouldHandoff;
     }
 
     // Action state is only safe to read on the framework thread.
-    private bool IsReturnPreferredNow() =>
-        framework.IsInFrameworkUpdateThread && !conditions[ConditionFlag.InCombat] && OccultReturn.CanCastSoon();
+    private bool IsReturnPreferredNow(Vector3 from, Vector3 goal, Vector3 camp)
+    {
+        if (from.Distance2D(goal) <= NavigationConstants.MaxDirectWalkDistance
+            || from.Distance2D(camp) <= NavigationConstants.CampRadius)
+        {
+            return false;
+        }
+
+        bool onFrameworkThread = framework.IsInFrameworkUpdateThread;
+        bool? inCombat = onFrameworkThread ? conditions[ConditionFlag.InCombat] : null;
+        bool? canCastSoon = onFrameworkThread && inCombat == false ? OccultReturn.CanCastSoon() : null;
+        bool preferred = onFrameworkThread && inCombat == false && canCastSoon == true;
+        if (!preferred)
+        {
+            logger.Debug(
+                "Return route comparison skipped: frameworkThread={FrameworkThread}, inCombat={InCombat}, canCastSoon={CanCastSoon}",
+                onFrameworkThread,
+                inCombat?.ToString() ?? "unknown",
+                canCastSoon?.ToString() ?? "unknown");
+        }
+
+        return preferred;
+    }
 
     private bool TryResolveCriticalEncounterPathfindTarget(
         Vector3 approach,
@@ -339,7 +396,7 @@ public class PathCalculator
     public static bool ShouldReturnFirst(Vector3 from, Vector3 goal, Vector3? camp, bool preferReturn, IEnumerable<Vector3>? shards = null) =>
         preferReturn && MappingTheRealmRoute.ShouldReturnFirst(from, goal, camp, shards);
 
-    public static List<PathStep> Plan(
+    public async Task<List<PathStep>> Plan(
         Vector3 from,
         Vector3 goal,
         Vector3 camp,
@@ -349,10 +406,7 @@ public class PathCalculator
         float ceStandRadius = 0f,
         IEnumerable<Vector3>? shards = null)
     {
-        bool returnFirst = ShouldReturnFirst(from, goal, camp, preferReturn, shards);
-        PathStep travel = PathStep.Pathfind(
-            NavigationApproach.ResolveActivityApproach(goal, returnFirst ? camp : from, ceCombatRadius, ceShape, ceStandRadius),
-            NavigationConstants.EventArrivalRadius);
-        return returnFirst ? [PathStep.Return(), travel] : [travel];
+        Vector3 directApproach = NavigationApproach.ResolveActivityApproach(goal, from, ceCombatRadius, ceShape, ceStandRadius);
+        return await navigator.Plan(from, directApproach, preferReturn);
     }
 }

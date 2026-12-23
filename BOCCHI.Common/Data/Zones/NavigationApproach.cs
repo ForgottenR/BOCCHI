@@ -1,4 +1,5 @@
 using BOCCHI.Common.Data.CriticalEncounters;
+using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Services;
 using Ocelot.Extensions;
 using System.Numerics;
@@ -8,6 +9,8 @@ namespace BOCCHI.Common.Data.Zones;
 public static class NavigationConstants
 {
     public const float ReturnCost = 40f;
+
+    public const float MaxDirectWalkDistance = 80f;
 
     public const float AethernetHopCost = 50f;
 
@@ -27,11 +30,9 @@ public static class NavigationConstants
 
     public const float FateAiHandoffFromCenter = 25f;
 
-    public const float FateCommittedLeaveYalms = 40f;
+    public const float FateCombatHandoffRange = 15f;
 
-    public static bool IsWithinFateAiHandoff(float distanceToCenter, float nearestTargetPastHitbox) =>
-        nearestTargetPastHitbox <= FateAiHandoffRange
-        || distanceToCenter <= FateAiHandoffFromCenter;
+    public const float FateCommittedLeaveYalms = 40f;
 
     public static bool IsWithinFateCommitment(
         float distanceToCenter,
@@ -205,6 +206,26 @@ public static class NavigationApproach
         float dist = min + rng.NextSingle() * (max - min);
         float angle = rng.NextSingle() * MathF.PI * 2f;
         return center + new Vector3(MathF.Cos(angle) * dist, 0f, MathF.Sin(angle) * dist);
+    }
+
+    public static Vector3 ResolveActivityApproach(Node goal, Vector3 from)
+    {
+        if (goal.Type == NodeType.PotChest)
+        {
+            return goal.Position;
+        }
+
+        if (goal.Type == NodeType.CriticalEncounter
+            && goal.Metadata is ActivityNodeMetadata { CombatRadius: > 0 } meta)
+        {
+            return GetCriticalEncounterApproachPosition(
+                goal.Position,
+                meta.CombatRadius,
+                meta.AreaShape,
+                meta.StandRadius);
+        }
+
+        return GetEventPosition(goal.Position, from);
     }
 
     public static Vector3 ResolveActivityApproach(

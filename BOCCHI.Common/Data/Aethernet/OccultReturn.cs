@@ -9,13 +9,15 @@ public static class OccultReturn
 
     public static bool CanCast() => Status() == 0;
 
-    // The last attack's recast blocks Return for a moment; without this, trips right after a fight walk the whole way.
-    public static bool CanCastSoon() => Status() is 0 or NotYetReady;
+    // Planning can happen during a mount cast; both Return chains wait and retry the actual cast.
+    public static bool CanCastSoon() => Status(checkCastingActive: false) is 0 or NotYetReady;
 
-    private static unsafe uint Status()
+    private static unsafe uint Status(bool checkCastingActive = true)
     {
         ActionManager* actions = ActionManager.Instance();
-        return actions == null ? uint.MaxValue : actions->GetActionStatus(Actions.Return.Type, Actions.Return.Id);
+        return actions == null
+            ? uint.MaxValue
+            : actions->GetActionStatus(Actions.Return.Type, Actions.Return.Id, checkCastingActive: checkCastingActive);
     }
 
     public static bool Cast() => Actions.Return.Cast();

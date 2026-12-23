@@ -1,8 +1,15 @@
 using System.Collections.Concurrent;
+using System.Numerics;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Plugin.Services;
 using Ocelot.Chain;
 using Ocelot.Chain.Extensions;
 using Ocelot.Chain.Middleware.Chain;
+using Ocelot.Chain.Recipes;
+using Ocelot.Chain.Middleware.Step;
 using Ocelot.Chain.Thread;
+using Ocelot.Ipc.VNavmesh;
+using Ocelot.Services.Pathfinding;
 using Xunit;
 
 namespace BOCCHI.Tests;
@@ -139,9 +146,50 @@ public class ChainRetryAndWaitTests
         Assert.Same(exception, Assert.IsType<InvalidOperationException>(result.Exception).InnerException);
     }
 
+    [Fact]
+    public async Task PathRetryUsesTheWiderThresholdOnlyOnTheSecondAttempt()
+    {
+        using FakeMainThread main = new();
+        ServiceProvider services = new(main);
+        PathfindToChain recipe = new(
+            StandIn.For<IChainFactory>(f => f.Answers("Create", args => new Chain((string)args[0]!, services))),
+            StandIn.For<IPathfinder>(p => p.Answers("GetState", PathfindingState.Moving)),
+            StandIn.For<IVNavmeshIpc>(v => v.Answers("IsNavmeshReady", true)),
+            StandIn.For<IObjectTable>(o => o.Answers(
+                "LocalPlayer",
+                StandIn.For<IPlayerCharacter>(p => p.Answers("Position", new Vector3(10f, 0f, 0f))))),
+            new QuietLog<PathfindToChain>());
+        IChain chain = recipe.Build(new PathfinderConfig(Vector3.Zero)
+        {
+            DistanceThreshold = 5f,
+            RetryDistanceThreshold = 15f,
+        });
+        ChainContext context = new("path retry", services);
+
+        ChainResult result = await chain.ExecuteAsync(context);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, context.GetData<int>("ChainAttempt"));
+    }
+
     private sealed class ServiceProvider(IMainThread main) : IServiceProvider
     {
-        public object? GetService(Type serviceType) => serviceType == typeof(IMainThread) ? main : null;
+        private readonly LogChainMiddleware chainLogger = new(new QuietLog<LogChainMiddleware>());
+
+        private readonly LogStepMiddleware stepLogger = new(new QuietLog<LogStepMiddleware>());
+
+        private readonly RunOnMainThreadMiddleware mainThreadMiddleware = new(main);
+
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(IMainThread)
+                ? main
+                : serviceType == typeof(LogChainMiddleware)
+                    ? chainLogger
+                    : serviceType == typeof(LogStepMiddleware)
+                        ? stepLogger
+                        : serviceType == typeof(RunOnMainThreadMiddleware)
+                            ? mainThreadMiddleware
+                            : null;
     }
 
     private sealed class FakeMainThread : IMainThread, IDisposable

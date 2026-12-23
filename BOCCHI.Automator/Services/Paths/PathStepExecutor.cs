@@ -5,32 +5,36 @@ using BOCCHI.Common.Services.Paths;
 using Dalamud.Plugin.Services;
 using Ocelot.Chain;
 using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.Chain.Extensions;
+using Ocelot.Chain.Recipes;
+using Ocelot.Extensions;
 using Ocelot.Ipc.VNavmesh;
-using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
+using System.Numerics;
 
 namespace BOCCHI.Automator.Services.Paths;
 
-public class PathStepExecutor
-(
+public class PathStepExecutor(
     IChainFactory chains,
     IChainManager manager,
+    IObjectTable objects,
     ICondition conditions,
     IZoneProvider zones,
     IGameGui gui,
     IPathfinder pathfinder,
-    IVNavmeshIpc vnav,
-    IMappingTheRealmIpc mtr,
-    ILogger<PathStepExecutor> logger
+    IVNavmeshIpc vnav
 ) : IPathStepExecutor
 {
-    public Task<ChainResult> Execute(IPathStep step)
+    public Task<ChainResult> Execute(IPathStep step, MovementOptions? options = null)
     {
         IChain chain = step.PathStepData switch
         {
-            Pathfind travel => BuildPathfindChain(travel.destination, travel.range, travel.RetryRange),
+            Pathfind travel => BuildPathfindChain(travel, options),
 
-            Return => ReturnToBaseCamp.Append(
+            Teleport(var id) => chains.Create($"ZoneNavigator.Teleport({id})")
+                .Then<AethernetTeleportChain, uint>(id),
+
+            Return _ => ReturnToBaseCamp.Append(
                 chains.Create($"{PathStepSoftStop.Prefix}Return"),
                 zones,
                 conditions,
@@ -44,15 +48,34 @@ public class PathStepExecutor
         return manager.Manage(chain);
     }
 
-    private IChain BuildPathfindChain(System.Numerics.Vector3 destination, float range, float? retryRange) =>
-        MappingTheRealmRoute.Build(
-            chains.Create(FormattableString.Invariant($"{PathStepSoftStop.Prefix}Pathfind({destination.X:f0}, {destination.Y:f0}, {destination.Z:f0}; range {range:f1})")),
-            mtr,
-            pathfinder,
-            vnav,
-            logger,
-            zones.GetZone().TerritoryType,
-            destination,
-            range,
-            widenTo: retryRange);
+    internal static bool ShouldSnapToFloorForDestination(IZone zone, Vector3 destination) =>
+        !zone.EnumerateAetherytes().Any(a => destination.Distance2D(a.Position) <= a.GetIdleOuterRadius() + 3f)
+        && (zone.GetBuffZone() is not { } buff || !buff.IsWithinCastRadius2D(destination));
+
+    private IChain BuildPathfindChain(Pathfind travel, MovementOptions? options)
+    {
+        PathfinderConfig config = BuildPathfindConfig(travel, options);
+        return chains.Create($"ZoneNavigator.Pathfind({config.To():f2}, {config.DistanceThreshold:f2})")
+            .Then<PathfindToChain, PathfinderConfig>(config);
+    }
+
+    internal PathfinderConfig BuildPathfindConfig(Pathfind travel, MovementOptions? options)
+    {
+        var (destination, range) = travel;
+
+        return new(destination)
+        {
+            DistanceThreshold = range > 0f ? range : 2f,
+            RetryDistanceThreshold = travel.RetryRange ?? 0f,
+            ShouldSnapToFloor = ShouldSnapToFloorForDestination(zones.GetZone(), destination),
+            WhileMoving = options?.UseMount == false
+                ? null
+                : () => MountWait.TryCastIfNeeded(
+                    conditions,
+                    objects,
+                    destination,
+                    autoMountEnabled: options?.UseMount ?? true,
+                    preferredMountId: options?.MountId ?? 0),
+        };
+    }
 }

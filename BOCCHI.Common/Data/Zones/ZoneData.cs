@@ -14,7 +14,8 @@ public record ActivityData(
     Vector3 Position,
     ActivityAreaShape AreaShape = ActivityAreaShape.Circle,
     float? StandRadius = null,
-    float? CombatRadius = null);
+    float? CombatRadius = null,
+    uint? PreferredAethernetId = null);
 
 public record CarrotData(int Id, Vector3 Position, int Level);
 

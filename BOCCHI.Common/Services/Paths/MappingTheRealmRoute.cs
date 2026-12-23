@@ -27,11 +27,14 @@ public static class MappingTheRealmRoute
 
     public const float ShardFreeDistance = 250f;
 
-    // MTR plans every shard both ways (~7 s) before a short trip it then walks anyway.
+    // Keep short trips on the local mesh instead of planning every aethernet/Return candidate.
     public static MovementOptions? ForDistance(MovementOptions? options, float distance) =>
         distance < ShardFreeDistance
             ? (options ?? new MovementOptions()) with { UseAetherytes = false, UseAethernet = false, UseWarps = false }
             : options;
+
+    public static MovementOptions ForLocalRepath(MovementOptions? options) =>
+        (options ?? new MovementOptions()) with { UseAetherytes = false, UseAethernet = false, UseWarps = false };
 
     private const float WidenStep = 3f;
 
@@ -65,7 +68,8 @@ public static class MappingTheRealmRoute
         baseId == null
         && (widenTo == null || widenTo > radius)
         && (reason.Contains("Could not reach ground", StringComparison.Ordinal)
-            || reason.Contains("No MappingTheRealm route", StringComparison.Ordinal));
+            || reason.Contains("No MappingTheRealm route", StringComparison.Ordinal)
+            || reason.Contains("No Zone route", StringComparison.Ordinal));
 
     public static IChain Build(
         IChain chain,

@@ -4,6 +4,7 @@ using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using Ocelot.Chain;
 using Ocelot.Chain.Extensions;
+using Ocelot.Chain.Middleware.Step;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
 
@@ -24,6 +25,7 @@ public static class ReturnToBaseCamp
         string chainName = chain.Name;
 
         return chain
+            .UseStepMiddleware<RunOnMainThreadMiddleware>()
             .Then(_ =>
                 {
                     pathfinder.Stop();

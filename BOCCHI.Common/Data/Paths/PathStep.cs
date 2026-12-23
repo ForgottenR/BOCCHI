@@ -18,11 +18,13 @@ public sealed record Pathfind(Vector3 destination, float range) : PathStepType
     public float? RetryRange { get; init; }
 }
 public sealed record Return : PathStepType;
+public sealed record Teleport(uint placeNameId) : PathStepType;
 
 public enum PathStepKind
 {
     Pathfind,
-    Return
+    Return,
+    Teleport
 }
 
 public class PathStep : IPathStep
@@ -38,6 +40,7 @@ public class PathStep : IPathStep
         {
             Pathfind(var destination, var range) => $"Pathfind to {destination:f2} (range = {range:f2})",
             Return _ => "Return to Basecamp",
+            Teleport(var id) => $"Teleport to aethernet {id}",
             var _ => throw new ArgumentOutOfRangeException(nameof(PathStepData))
         };
     }
@@ -54,5 +57,12 @@ public class PathStep : IPathStep
         {
             PathStepData = new Return(),
             Kind = PathStepKind.Return
+        };
+
+    public static PathStep Teleport(uint placeNameId) =>
+        new()
+        {
+            PathStepData = new Teleport(placeNameId),
+            Kind = PathStepKind.Teleport
         };
 }
