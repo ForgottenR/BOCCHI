@@ -44,7 +44,7 @@ public static class CombatAutorotationSetup
             case CombatAutorotation.WrathComboBmrNative:
                 if (!pluginStatus.IsLoaded(JobRotationBackendKeys.Wrath))
                 {
-                    printError("Combat rotation needs Wrath Combo, but that plugin is not loaded.");
+                    printError("needs_plugin", [("plugin", "Wrath Combo")]);
                     return false;
                 }
 
@@ -53,7 +53,7 @@ public static class CombatAutorotationSetup
             case CombatAutorotation.RotationSolverRebornBmrNative:
                 if (!CombatPluginPresence.RotationSolverReborn(pluginStatus, rsr))
                 {
-                    printError("Combat rotation needs Rotation Solver Reborn, but that plugin is not loaded.");
+                    printError("needs_plugin", [("plugin", "Rotation Solver Reborn")]);
                     return false;
                 }
 

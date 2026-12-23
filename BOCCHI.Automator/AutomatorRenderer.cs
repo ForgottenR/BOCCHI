@@ -7,6 +7,7 @@ using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Services;
 using BOCCHI.Common.UI;
 using BOCCHI.Treasure.Services;
+using Dalamud.Bindings.ImGui;
 using Ocelot.Services.Translation;
 using Ocelot.Windows;
 

@@ -64,7 +64,7 @@ public class ZoneNavigationTests
                 }
 
                 nodes.Add(to);
-                return Task.FromResult(new Path(nodes, config, pathfinder));
+                return Task.FromResult(new Path(nodes, config));
             }));
         ZoneGraph graph = await new GraphFactory().BuildAsync(
             new GraphConfig(pathfinder, new QuietLog<GraphConfig>()),
@@ -149,7 +149,7 @@ public class ZoneNavigationTests
                 PathfinderConfig config = (PathfinderConfig)args[0]!;
                 Vector3 from = config.From ?? playerPosition;
                 Vector3 to = config.To();
-                return Task.FromResult(new Path(to == chestPosition ? [from, projected] : [from, to], config, pathfinder));
+                return Task.FromResult(new Path(to == chestPosition ? [from, projected] : [from, to], config));
             })
             .Answers("FollowPath", args =>
             {
@@ -234,7 +234,7 @@ public class ZoneNavigationTests
         {
             cancellation.Cancel();
             PathfinderConfig config = (PathfinderConfig)args[0]!;
-            return Task.FromResult(new Path([config.From ?? Vector3.Zero, config.To()], config, pathfinder));
+            return Task.FromResult(new Path([config.From ?? Vector3.Zero, config.To()], config));
         }));
         IPathStepExecutor executor = StandIn.For<IPathStepExecutor>();
         ZoneNavigator navigator = Navigator(executor, pathfinder);
@@ -399,7 +399,7 @@ public class ZoneNavigationTests
             .Answers("Pathfind", args =>
             {
                 PathfinderConfig config = (PathfinderConfig)args[0]!;
-                return Task.FromResult(new Path([config.From ?? Vector3.Zero, config.To()], config, pathfinder));
+                return Task.FromResult(new Path([config.From ?? Vector3.Zero, config.To()], config));
             })
             .Answers("SnapToMesh", args => args[0]));
         ZoneNavigator navigator = Navigator(executor, pathfinder);
@@ -419,7 +419,7 @@ public class ZoneNavigationTests
     private static async Task<Path> YieldPath(PathfinderConfig config, IPathfinder owner, Vector3 from, Vector3 to)
     {
         await Task.Yield();
-        return new Path([from, to], config, owner);
+        return new Path([from, to], config);
     }
 
     private static IPathfinder PathfinderWithRejectedEndpoint(Vector3 rejectedTarget, Vector3 endpoint)
@@ -432,7 +432,7 @@ public class ZoneNavigationTests
                 PathfinderConfig config = (PathfinderConfig)args[0]!;
                 Vector3 from = config.From ?? Vector3.Zero;
                 Vector3 to = config.To();
-                return Task.FromResult(new Path(to == rejectedTarget ? [from, endpoint] : [from, to], config, pathfinder));
+                return Task.FromResult(new Path(to == rejectedTarget ? [from, endpoint] : [from, to], config));
             }));
         return pathfinder;
     }
@@ -466,7 +466,7 @@ public class ZoneNavigationTests
                 PathfinderConfig config = (PathfinderConfig)args[0]!;
                 Vector3 from = config.From ?? Vector3.Zero;
                 Vector3 to = config.To();
-                return Task.FromResult(new Path([from, to], config, pathfinder));
+                return Task.FromResult(new Path([from, to], config));
             }));
         return new ZoneNavigator(
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),

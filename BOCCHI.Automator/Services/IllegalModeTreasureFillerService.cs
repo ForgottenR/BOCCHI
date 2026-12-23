@@ -832,7 +832,7 @@ public class IllegalModeTreasureFillerService
     {
         if (hunter.ManagedByIllegalModeFiller && hunter.Running)
         {
-            PauseHuntForYield("instance rotation");
+            PauseHuntForYield();
         }
         else
         {

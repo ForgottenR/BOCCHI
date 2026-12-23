@@ -58,7 +58,7 @@ public class IssueRegressionTests
         IPlayer player = StandIn.For<IPlayer>();
         IPluginLog log = StandIn.For<IPluginLog>();
         NinjaHideTravelGate gate = new(
-            new NinjaHideAssist(player, conditions, StandIn.For<ISupportJobFactory>(), log),
+            new NinjaHideAssist(player, conditions, StandIn.For<ISupportJobFactory>(), StandIn.For<ISupportJobChanger>(), log),
             StandIn.For<IObjectTable>(),
             player,
             conditions,

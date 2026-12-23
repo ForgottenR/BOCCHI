@@ -8,7 +8,6 @@ using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Chain.Extensions;
 using Ocelot.Chain.Recipes;
 using Ocelot.Extensions;
-using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
