@@ -28,6 +28,8 @@ public static class DependencyPlugins
 
     public static readonly DependencyPlugin MappingTheRealm = new("MappingTheRealm", "MappingTheRealm", "https://puni.sh/api/repository/knightmore");
 
+    public static readonly DependencyPlugin Lifestream = new("Lifestream", "Lifestream");
+
     public static readonly DependencyPlugin WrathCombo = new("Wrath Combo", "WrathCombo", Punish, "https://puni.sh/api/plugins");
 
     public static readonly DependencyPlugin RotationSolverReborn = new("Rotation Solver Reborn", CombatPluginPresence.RotationSolver);

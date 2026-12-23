@@ -9,7 +9,7 @@ using Dalamud.Interface.Components;
 using Dalamud.Plugin;
 using Ocelot.Config.Renderers;
 using Ocelot.Ipc.BossMod;
-using Ocelot.Ipc.MappingTheRealm;
+using Ocelot.Ipc.Lifestream;
 using Ocelot.Ipc.RotationSolverReborn;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.PluginStatus;
@@ -22,7 +22,7 @@ public sealed class PluginDependencyStatusRenderer(
     IPluginStatus pluginStatus,
     IVNavmeshIpc vnav,
     IBossModIpc bossMod,
-    IMappingTheRealmIpc mtr,
+    ILifestreamIpc lifestream,
     IKnightshopperIpc knightshopper,
     IRotationSolverRebornIpc rsr,
     AutomatorConfig automator,
@@ -39,7 +39,7 @@ public sealed class PluginDependencyStatusRenderer(
         BocchiUi.SectionTitle(T(translator, "required"));
         ImGui.Spacing();
         Draw(T(translator, "vnavmesh_name"), DependencyPlugins.VNavmesh, translator, VnavStatus);
-        Draw("MappingTheRealm", DependencyPlugins.MappingTheRealm, translator, (_, t) => IpcStatus(mtr.IsAvailable, t));
+        Draw("Lifestream", DependencyPlugins.Lifestream, translator, (_, t) => IpcStatus(lifestream.IsAvailable, t));
 
         ImGui.Spacing();
         BocchiUi.SectionTitle(T(translator, "shopping"));

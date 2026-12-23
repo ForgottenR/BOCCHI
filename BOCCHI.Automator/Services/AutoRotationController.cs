@@ -152,7 +152,7 @@ public class AutoRotationController(
         }
 
         // Re-issuing Enable every tick made RSR flip Targeting between Henched and Off in FATEs.
-        if (lastEnabledActivity == activity)
+        if (lastEnabledActivity == activity && session.CurrentActivity == activity)
         {
             return;
         }
@@ -186,6 +186,12 @@ public class AutoRotationController(
         if (!memory.TryRemember<SuspendTravelForActivityMemory>(out SuspendTravelForActivityMemory _))
         {
             LogSyncSkip("no-suspend-travel");
+            return;
+        }
+
+        if (memory.TryRemember<PendingFateCombatApproachMemory>(out PendingFateCombatApproachMemory _))
+        {
+            LogSyncSkip("fate-approach");
             return;
         }
 
