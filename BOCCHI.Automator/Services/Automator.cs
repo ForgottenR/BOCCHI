@@ -1,5 +1,7 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.InstanceRotation;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Automator.Services.PotTreasure;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -50,6 +52,8 @@ public class Automator
     PotChestLocationSyncService potChests,
     ITranslator<MainWindow> translator,
     IMappingTheRealmIpc mtr,
+    IReturnReadiness returnReadiness,
+    IInstanceRotationReadiness rotationReadiness,
     ILogger<Automator> logger
 ) : IAutomator, IOnUpdate, IOnStop
 {
@@ -73,14 +77,39 @@ public class Automator
 
     public bool SuspendedForShopping { get; private set; }
 
+    public bool SuspendedForInstanceRotation { get; private set; }
+
+    public bool CanSuspendForInstanceRotation =>
+        context.IsIllegalMode
+        && !SuspendedForTreasure
+        && !SuspendedForShopping
+        && !SuspendedForInstanceRotation
+        && rotationReadiness.CanSuspend(StateMachine.State);
+
+    public string? InstanceRotationBlockReason
+    {
+        get
+        {
+            if (!context.IsIllegalMode) return "Illegal Mode inactive";
+            if (SuspendedForTreasure) return "suspended for treasure";
+            if (SuspendedForShopping) return "shopping";
+            if (SuspendedForInstanceRotation) return "instance rotation already owns automation";
+            return rotationReadiness.GetBlockReason(StateMachine.State);
+        }
+    }
+
     public AutomatorState? CurrentState =>
-        IsActive && !SuspendedForTreasure && !SuspendedForShopping ? StateMachine.State : null;
+        IsActive && !SuspendedForTreasure && !SuspendedForShopping && !SuspendedForInstanceRotation ? StateMachine.State : null;
 
     private AutomatorState? lastLoggedState;
 
     private bool wasInsideForkedTower;
 
-    public void OnStop() => StopAutomation();
+    public void OnStop()
+    {
+        SuspendedForInstanceRotation = false;
+        StopAutomation();
+    }
 
     public void SetSuspendedForTreasure(bool suspended)
     {
@@ -138,7 +167,46 @@ public class Automator
         PathStepSoftStop.Stop(manager, pathfinder, vnav);
     }
 
-    // Every route goes through MappingTheRealm; without it a mode starts and then never moves.
+    public void SuspendForInstanceRotation()
+    {
+        if (!context.IsIllegalMode || SuspendedForInstanceRotation)
+        {
+            return;
+        }
+
+        StopAutomation();
+        SuspendedForInstanceRotation = true;
+    }
+
+    public void ResumeFromInstanceRotation()
+    {
+        if (!SuspendedForInstanceRotation)
+        {
+            return;
+        }
+
+        SuspendedForInstanceRotation = false;
+        if (context.IsIllegalMode && zones.GetZone().IsOccultCrescentZone())
+        {
+            ApplyRunModeSideEffects(turningOn: true);
+        }
+    }
+
+    public void CancelInstanceRotation()
+    {
+        if (!SuspendedForInstanceRotation && !context.IsIllegalMode)
+        {
+            return;
+        }
+
+        SuspendedForInstanceRotation = false;
+        if (context.IsIllegalMode)
+        {
+            Toggle();
+        }
+    }
+
+    // Every route needs vnavmesh and Lifestream; without them a mode starts and then never moves.
     private bool MissingMappingTheRealm()
     {
         if (mtr.IsAvailable)
@@ -146,7 +214,7 @@ public class Automator
             return false;
         }
 
-        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), "MappingTheRealm"));
+        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), "vnavmesh / Lifestream"));
         return true;
     }
 
@@ -232,6 +300,7 @@ public class Automator
         {
             SuspendedForTreasure = false;
             SuspendedForShopping = false;
+            SuspendedForInstanceRotation = false;
             StopAutomation();
             return;
         }
@@ -281,7 +350,7 @@ public class Automator
 
     public void Render()
     {
-        if (!IsActive || SuspendedForTreasure || SuspendedForShopping)
+        if (!IsActive || SuspendedForTreasure || SuspendedForShopping || SuspendedForInstanceRotation)
         {
             return;
         }
@@ -296,7 +365,7 @@ public class Automator
         bool justEnteredTower = insideTower && !wasInsideForkedTower;
         wasInsideForkedTower = insideTower;
 
-        if (!IsActive)
+        if (!IsActive || SuspendedForInstanceRotation)
         {
             return;
         }
@@ -310,6 +379,13 @@ public class Automator
         if (justEnteredTower && forkedTowerConfig.AutoRegisterInIllegalMode && context.IsIllegalMode)
         {
             DisableDueToEnteringForkedTower();
+            return;
+        }
+
+        if (objects.LocalPlayer is { IsDead: true })
+        {
+            StateMachine.Update();
+            LogStateTransitionIfNeeded();
             return;
         }
 
@@ -352,7 +428,8 @@ public class Automator
 
         if (memory.TryRemember<GoalMemory>(out GoalMemory goal))
         {
-            if (!validator.Validate(goal.Goal))
+            GoalValidationResult validation = validator.Validate(goal.Goal);
+            if (!validation.IsValid)
             {
                 // Only after taking part in the FATE; otherwise it waits among high-level mobs for a buff that never comes.
                 if (goal.Goal.GoalType is FateGoal fateGoal
@@ -370,9 +447,10 @@ public class Automator
                     _ => goal.Goal.Describe(),
                 };
                 logger.Debug(
-                    "Goal no longer valid ({Goal}) — aborting pathfinding",
-                    goalLabel);
-                memory.Forget<GoalMemory>();
+                    "Goal no longer valid ({Goal}, {EndReason}) — aborting pathfinding",
+                    goalLabel,
+                    validation.EndReason);
+                GoalLifecycle.End(memory, validation.EndReason);
                 IllegalModeActivityWork.ForgetTravelLatches(memory);
                 SoftStopPathfinding();
             }
@@ -385,7 +463,11 @@ public class Automator
                      && !memory.TryRemember<CommittedFateMemory>(out CommittedFateMemory _)
                      && !memory.TryRemember<ApplyingBuffsMemory>(out ApplyingBuffsMemory _))
             {
-                memory.TryAdd(new GoalPathStepMemory(goal.Goal, calculator, automatorConfig.StopAfterReturn));
+                memory.TryAdd(new GoalPathStepMemory(
+                    goal.Goal,
+                    calculator,
+                    automatorConfig.StopAfterReturn,
+                    returnReadiness.CanPlanReturn()));
             }
         }
 
@@ -461,11 +543,49 @@ public class Automator
 
         if (fates.HasFate(pending.FateId))
         {
+            pending.BuffWaitStartedUtc = DateTimeOffset.MinValue;
+            return;
+        }
+
+        if (HoldPendingPotBuff(pending))
+        {
             return;
         }
 
         memory.Forget<PendingPotChestFarmMemory>();
+        if (objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) != true)
+        {
+            logger.Debug(
+                "Pot FATE {FateId} gave no Cache Me If You Can after {Seconds}s — continuing activities",
+                pending.FateId.Value,
+                PotChestFarmPolicy.BuffWaitTimeout.TotalSeconds);
+            return;
+        }
+
         TryStartPotChestFarm(pending.FateId);
+    }
+
+    private bool HoldPendingPotBuff(PendingPotChestFarmMemory pending)
+    {
+        bool hasBuff = objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) == true;
+        DateTimeOffset previousStart = pending.BuffWaitStartedUtc;
+        if (!PotChestFarmPolicy.ShouldHoldPendingBuff(pending, hasBuff, DateTimeOffset.UtcNow))
+        {
+            return false;
+        }
+
+        if (previousStart == DateTimeOffset.MinValue)
+        {
+            IllegalModeActivityWork.ForgetTravelLatches(memory);
+            memory.Forget<ReturningStateMemory>();
+            SoftStopPathfinding();
+            logger.Debug(
+                "Pot FATE {FateId} ended — holding activities for up to {Seconds}s for Cache Me If You Can",
+                pending.FateId.Value,
+                PotChestFarmPolicy.BuffWaitTimeout.TotalSeconds);
+        }
+
+        return true;
     }
 
     private void TryStartPotChestFarm(FateId fateId)
@@ -497,6 +617,26 @@ public class Automator
 
         memory.Forget<PendingPotChestFarmMemory>();
 
+        bool hasTreasureBuff = objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) == true;
+        if (!PotChestFarmPolicy.CanStartFarm(hasTreasureBuff))
+        {
+            if (!memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory pending))
+            {
+                pending = new PendingPotChestFarmMemory(fateId);
+                memory.TryAdd(pending);
+            }
+
+            if (HoldPendingPotBuff(pending))
+            {
+                return;
+            }
+
+            memory.Forget<PendingPotChestFarmMemory>();
+            logger.Debug("Pot FATE {FateId} ended without Cache Me If You Can — not starting a chest farm", fateId.Value);
+            return;
+        }
+
+        memory.Forget<PendingPotChestFarmMemory>();
         potChests.EnsureFreshForFarm();
         ActivityData? potFate = zone.GetPotFateData().FirstOrDefault(f => f.Id == fateId.Value);
         IReadOnlyList<PotChestData> primaryPads = potChests.GetPrimaryPads(zone, fateId.Value);
@@ -504,14 +644,6 @@ public class Automator
         {
             logger.Info("Starting pot treasure (elixir/hints) for fate {FateId}", fateId.Value);
             BeginExclusivePotChestFarm(PotChestFarmMemory.CreateSmart(fateId));
-            return;
-        }
-
-        if (objects.LocalPlayer?.StatusList.Has(PotTreasureIds.TreasureBuffStatusId) != true)
-        {
-            logger.Debug(
-                "Skipping blind pot chest farm for fate {FateId}: no Cache Me If You Can buff and no smart groups",
-                fateId.Value);
             return;
         }
 
@@ -602,7 +734,7 @@ public class Automator
 
     private void BeginExclusivePotChestFarm(PotChestFarmMemory farm)
     {
-        memory.Forget<GoalMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Cancelled);
         IllegalModeActivityWork.ForgetTravelLatches(memory);
         memory.Forget<ReturningStateMemory>();
         SoftStopPathfinding();

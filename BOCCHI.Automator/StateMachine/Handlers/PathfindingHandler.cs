@@ -1,5 +1,7 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Paths;
@@ -33,6 +35,7 @@ public class PathfindingHandler
     IZoneProvider zones,
     AutomatorConfig config,
     IMappingTheRealmIpc mtr,
+    IReturnReadiness returnReadiness,
     UIConfig uiConfig,
     ICondition conditions,
     IChatGui chat,
@@ -75,7 +78,9 @@ public class PathfindingHandler
         {
             currentPathTask = null;
             PathStepSoftStop.Cancel(manager);
-            pathfinder.Stop();
+            mtr.Stop();
+            memory.Forget<GoalPathStepMemory>();
+            memory.Forget<BaseTeleportDelayMemory>();
             return;
         }
 
@@ -129,7 +134,26 @@ public class PathfindingHandler
             return;
         }
 
+        if (memory.TryRemember<GoalMemory>(out GoalMemory activeGoal) && activeGoal.Goal.GoalType != path.Goal.GoalType)
+        {
+            logger.Debug("Route goal {RouteGoal} no longer matches active goal {ActiveGoal} — dropping stale route", path.Goal.GoalType, activeGoal.Goal.GoalType);
+            ResetPathfinding();
+            memory.Forget<GoalPathStepMemory>();
+            memory.Forget<BaseTeleportDelayMemory>();
+            return;
+        }
+
         path.Update();
+
+        if (!path.CanReturnWhenPlanned
+            && path.GetNextPathStep() != null
+            && !conditions[ConditionFlag.InCombat]
+            && returnReadiness.CanCastSoon()
+            && !memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
+        {
+            ReplanAfterPathCancel("Return became available — replanning from current position");
+            return;
+        }
 
         if (path.RoutingFailed && currentPathTask == null)
         {
@@ -176,15 +200,15 @@ public class PathfindingHandler
                 if (currentPathTask.Status == TaskStatus.RanToCompletion)
                 {
                     ChainResult result = currentPathTask.Result;
+                    PathStepKind completedKind = path.GetNextPathStep()?.Kind ?? PathStepKind.Pathfind;
                     if (result.IsSuccess)
                     {
                         failedRouteSteps = 0;
-                        PathStepKind completedKind = path.GetNextPathStep()?.Kind ?? PathStepKind.Pathfind;
                         path.DequeuePathStep();
 
                         if (path.PauseWhenPlanCompletes
                             && path.GetNextPathStep() == null
-                            && completedKind is PathStepKind.Return)
+                            && completedKind is PathStepKind.Return or PathStepKind.Teleport)
                         {
                             currentPathTask = null;
                             memory.Forget<BaseTeleportDelayMemory>();
@@ -208,7 +232,10 @@ public class PathfindingHandler
                             return;
                         }
 
-                        path.DequeuePathStep();
+                        if (completedKind != PathStepKind.Teleport)
+                        {
+                            path.DequeuePathStep();
+                        }
                     }
                 }
                 else if (currentPathTask.IsCanceled)
@@ -243,12 +270,17 @@ public class PathfindingHandler
                 return;
             }
 
-            if (step.PathStepData is Pathfind)
+            if (step.PathStepData is Pathfind or Teleport)
             {
                 // A route started while Return is still casting begins from the old place.
                 if (memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
                 {
-                    return;
+                    if (conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Casting87])
+                    {
+                        return;
+                    }
+
+                    memory.Forget<ReturningStateMemory>();
                 }
 
                 if (zones.GetZone().IsInBasecamp() && !WaitForBaseTeleportDelay())
@@ -340,7 +372,7 @@ public class PathfindingHandler
     private void ReplanAfterPathCancel(string reason)
     {
         logger.Debug("{Reason} — dropping route for replan", reason);
-        pathfinder.Stop();
+        mtr.Stop();
         currentPathTask = null;
         pendingPauseReason = null;
         memory.Forget<GoalPathStepMemory>();
@@ -361,9 +393,7 @@ public class PathfindingHandler
             memory.TryAdd(new RouteUnreachableGoalMemory(goal.Goal, RouteUnreachableSkipTtl));
         }
 
-        memory.Forget<GoalPathStepMemory>();
-        memory.Forget<GoalMemory>();
-        memory.Forget<BaseTeleportDelayMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Failed);
     }
 
     private void PauseForManualPathing(string reason)
@@ -372,9 +402,7 @@ public class PathfindingHandler
         pathfinder.Stop();
         ResetPathfinding();
         consecutiveRoutingFails = 0;
-        memory.Forget<GoalPathStepMemory>();
-        memory.Forget<GoalMemory>();
-        memory.Forget<BaseTeleportDelayMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Cancelled);
         memory.TryAdd<NavigationInterruptedMemory>();
     }
 
@@ -384,7 +412,7 @@ public class PathfindingHandler
 
         currentPathTask = null;
         pendingPauseReason = null;
-        pathfinder.Stop();
+        mtr.Stop();
     }
 
     private static unsafe void ClearHardAndSoftTarget()

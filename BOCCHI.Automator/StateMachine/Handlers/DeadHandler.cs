@@ -27,12 +27,15 @@ public class DeadHandler
         base.Enter();
         memory.Forget<ReturningStateMemory>();
         memory.Forget<GoalPathStepMemory>();
+        memory.Forget<BaseTeleportDelayMemory>();
         chains.CancelAll();
         pathfinder.Stop();
     }
 
     public override void Exit(AutomatorState next)
     {
+        memory.Forget<GoalPathStepMemory>();
+        memory.Forget<BaseTeleportDelayMemory>();
         autoRotation.OnRevived();
         base.Exit(next);
     }

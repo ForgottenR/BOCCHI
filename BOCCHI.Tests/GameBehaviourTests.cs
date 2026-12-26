@@ -167,6 +167,21 @@ public class GameBehaviourTests
         Assert.False(memory.TryRemember<WaitingForPotFateMemory>(out WaitingForPotFateMemory _));
     }
 
+    [Fact]
+    public void RoutePlannedInCombatDoesNotTreatReturnAsAvailable()
+    {
+        int canCastChecks = 0;
+
+        Assert.False(BOCCHI.Automator.Services.Paths.OccultReturnReadiness.CanPlanReturn(inCombat: true, () =>
+        {
+            canCastChecks++;
+            return true;
+        }));
+        Assert.Equal(0, canCastChecks);
+        Assert.True(BOCCHI.Automator.Services.Paths.OccultReturnReadiness.CanPlanReturn(inCombat: false, () => true));
+        Assert.False(BOCCHI.Automator.Services.Paths.OccultReturnReadiness.CanPlanReturn(inCombat: false, () => false));
+    }
+
     [Theory]
     [InlineData(0, 0, TriageStage.Raising)]
     [InlineData(4, 5, TriageStage.Waiting)]

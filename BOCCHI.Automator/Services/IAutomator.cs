@@ -16,11 +16,23 @@ public interface IAutomator
 
     bool SuspendedForShopping { get; }
 
+    bool SuspendedForInstanceRotation { get; }
+
+    bool CanSuspendForInstanceRotation { get; }
+
+    string? InstanceRotationBlockReason { get; }
+
     bool IsIllegalMode { get; }
 
     void SetSuspendedForTreasure(bool suspended);
 
     void SetSuspendedForShopping(bool suspended);
+
+    void SuspendForInstanceRotation();
+
+    void ResumeFromInstanceRotation();
+
+    void CancelInstanceRotation();
 
     void SoftStopPathfinding();
 

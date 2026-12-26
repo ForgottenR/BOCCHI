@@ -28,6 +28,12 @@ public sealed class TriageLatchService
 
     public void Update()
     {
+        if (automator.SuspendedForInstanceRotation)
+        {
+            hadActivity = false;
+            return;
+        }
+
         if ((!context.IsIllegalMode && !context.IsCompletionist) || !automatorConfig.EnableTriageMode)
         {
             hadActivity = false;

@@ -1,5 +1,7 @@
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Common.Data.OccultCrescent;
+using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.StateMemory;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Services;
@@ -118,7 +120,9 @@ public sealed unsafe class CombatPathfindCancelService
             return false;
         }
 
-        if (ActivityOwnsMovement())
+        if (ActivityOwnsMovement()
+            || (memory.TryRemember<GoalPathStepMemory>(out GoalPathStepMemory path)
+                && path.GetNextPathStep()?.Kind == PathStepKind.Teleport))
         {
             return false;
         }
@@ -176,7 +180,7 @@ public sealed unsafe class CombatPathfindCancelService
 
         if (memory.TryRemember<GoalMemory>(out _))
         {
-            memory.Forget<GoalMemory>();
+            GoalLifecycle.End(memory, GoalEndReason.Cancelled);
             memory.TryAdd<NavigationInterruptedMemory>();
         }
     }

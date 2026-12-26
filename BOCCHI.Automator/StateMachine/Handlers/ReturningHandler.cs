@@ -58,6 +58,12 @@ public class ReturningHandler
             return StatePriority.Never;
         }
 
+        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
+            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
+        {
+            return StatePriority.Never;
+        }
+
         if (memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
         {
             // Return can't be cast in combat; waiting for it here left you standing still while being hit.
@@ -69,6 +75,11 @@ public class ReturningHandler
         }
 
         if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _))
+        {
+            return StatePriority.Never;
+        }
+
+        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
         {
             return StatePriority.Never;
         }
@@ -89,12 +100,6 @@ public class ReturningHandler
         }
 
         if (IsIllegalModeMapHuntFillerActive())
-        {
-            return StatePriority.Never;
-        }
-
-        if (memory.TryRemember<PotChestFarmMemory>(out PotChestFarmMemory _)
-            || memory.TryRemember<PendingPotChestFarmMemory>(out PendingPotChestFarmMemory _))
         {
             return StatePriority.Never;
         }
@@ -340,6 +345,7 @@ public class ReturningHandler
     {
         base.Exit(next);
 
+        memory.Forget<ReturningStateMemory>();
         memory.Forget<IdleStateMemory>();
         addons.UnregisterListener(AddonEvent.PostSetup, "SelectYesno", SelectYesNoListener);
     }
@@ -383,6 +389,11 @@ public class ReturningHandler
 
     private bool IsIllegalModeMapHuntFillerActive()
     {
+        if (hunter.WaitingForSafeWindow)
+        {
+            return false;
+        }
+
         if (hunter.ManagedByIllegalModeFiller && hunter.Running && !hunter.Paused)
         {
             return true;
