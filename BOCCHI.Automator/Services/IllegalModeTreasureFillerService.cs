@@ -1,4 +1,5 @@
 using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
@@ -44,8 +45,6 @@ public class IllegalModeTreasureFillerService
     private readonly OutrunTimer outrun = new();
 
     private bool defendingHunt;
-
-    private bool hadPrimaryActivity;
 
     private bool hadFillerHunt;
 
@@ -97,6 +96,7 @@ public class IllegalModeTreasureFillerService
         EnsureSurveyMemory(out AutomaticTreasureSurveyMemory survey);
         ClearSurveyLatchIfSightUnavailable(survey);
 
+        bool completedGoal = GoalLifecycle.ConsumeCompletedGoal(memory);
         bool fillerBusy = IllegalModeActivityWork.HasFillerBlockingActivity(memory);
         bool primaryActivityNow = IllegalModeActivityWork.HasPrimaryActivity(memory);
         if (primaryActivityNow)
@@ -104,12 +104,10 @@ public class IllegalModeTreasureFillerService
             RememberPotPrimaryIfAny();
         }
 
-        if (hadPrimaryActivity && !primaryActivityNow)
+        if (completedGoal && !primaryActivityNow)
         {
             OnActivityCompleted(survey);
         }
-
-        hadPrimaryActivity = primaryActivityNow;
 
         if (hunter.ManagedByIllegalModeFiller && hunter.Running)
         {
@@ -465,6 +463,11 @@ public class IllegalModeTreasureFillerService
 
     private void OnActivityCompleted(AutomaticTreasureSurveyMemory survey)
     {
+        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
+        {
+            return;
+        }
+
         if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _))
         {
             return;
@@ -841,14 +844,12 @@ public class IllegalModeTreasureFillerService
 
         StopDefendingHunt();
         memory.Forget<AutomaticTreasureSurveyMemory>();
-        hadPrimaryActivity = false;
         hadFillerHunt = false;
         potFatePrimary = null;
     }
 
     private void ResetSession()
     {
-        hadPrimaryActivity = false;
         hadFillerHunt = false;
         loggedSightUnavailable = false;
         potFatePrimary = null;

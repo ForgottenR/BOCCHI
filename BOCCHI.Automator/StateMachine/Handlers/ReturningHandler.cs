@@ -79,6 +79,11 @@ public class ReturningHandler
             return StatePriority.Never;
         }
 
+        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
+        {
+            return StatePriority.Never;
+        }
+
         if (automator.IsPotsAndTreasure)
         {
             return StatePriority.Never;
@@ -117,11 +122,6 @@ public class ReturningHandler
         }
 
         if (IsCommittedToCriticalEncounterGoal())
-        {
-            return StatePriority.Never;
-        }
-
-        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
         {
             return StatePriority.Never;
         }
@@ -345,6 +345,7 @@ public class ReturningHandler
     {
         base.Exit(next);
 
+        memory.Forget<ReturningStateMemory>();
         memory.Forget<IdleStateMemory>();
         addons.UnregisterListener(AddonEvent.PostSetup, "SelectYesno", SelectYesNoListener);
     }

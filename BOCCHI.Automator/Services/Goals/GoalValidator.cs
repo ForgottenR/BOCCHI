@@ -34,35 +34,43 @@ public class GoalValidator
     ILogger<GoalValidator> logger
 ) : IGoalValidator
 {
-    public bool Validate(IGoal goal)
+    public GoalValidationResult Validate(IGoal goal)
     {
-        return goal.GoalType switch
+        GoalEndReason invalidReason = GoalEndReason.Failed;
+        bool Reject(GoalEndReason reason)
         {
-            CriticalEncounterGoal(var id) => ValidateCriticalEncounter(id),
-            FateGoal(var id) => ValidateFate(id),
-            ForkedTowerGoal(var id) => ValidateForkedTower(id),
+            invalidReason = reason;
+            return false;
+        }
+
+        bool valid = goal.GoalType switch
+        {
+            CriticalEncounterGoal(var id) => ValidateCriticalEncounter(id, Reject),
+            FateGoal(var id) => ValidateFate(id, Reject),
+            ForkedTowerGoal(var id) => ValidateForkedTower(id, Reject),
             var _ => throw new ArgumentOutOfRangeException(nameof(GoalType))
         };
+        return new GoalValidationResult(valid, valid ? GoalEndReason.None : invalidReason);
     }
 
-    private bool ValidateCriticalEncounter(CriticalEncounterId id)
+    private bool ValidateCriticalEncounter(CriticalEncounterId id, Func<GoalEndReason, bool> reject)
     {
         if (automatorContext.IsPotsAndTreasure)
         {
-            return false;
+            return reject(GoalEndReason.Cancelled);
         }
 
         if (!automatorConfig.ShouldDoCriticalEncounters
             || !criticalEncountersConfig.IsCriticalEncounterEnabled(id.Value))
         {
-            return false;
+            return reject(GoalEndReason.Cancelled);
         }
 
         CriticalEncounter? ce = criticalEncounterRepository.SnapshotWithoutForkedTower()
             .FirstOrDefault(c => c.Id == id);
         if (ce == null)
         {
-            return false;
+            return reject(HasJoinedCriticalEncounter(id) ? GoalEndReason.Completed : GoalEndReason.Failed);
         }
 
         if (ce.IsPreparing())
@@ -70,7 +78,7 @@ public class GoalValidator
             if (!IsCommittedToCriticalEncounter(id) && IsLeavingForForkedTower())
             {
                 logger.Debug("Invalidating CE {CeId} (still pathing) — Forked Tower registration is open", id.Value);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
             if (!IsCommittedToCriticalEncounter(id)
@@ -80,16 +88,17 @@ public class GoalValidator
                 logger.Debug(
                     "Invalidating CE {CeId} (still pathing) — Prefer pot FATEs, live pot up",
                     id.Value);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
-            return !automatorContext.IsCompletionist
-                   || automatorContext.PursuesCriticalEncounter(id.Value, fieldNotes);
+            return automatorContext.IsCompletionist
+                ? automatorContext.PursuesCriticalEncounter(id.Value, fieldNotes) || reject(GoalEndReason.Cancelled)
+                : true;
         }
 
         if (!ce.IsActive())
         {
-            return false;
+            return reject(HasJoinedCriticalEncounter(id) ? GoalEndReason.Completed : GoalEndReason.Failed);
         }
 
         if (IsCommittedToCriticalEncounter(id))
@@ -100,10 +109,10 @@ public class GoalValidator
         logger.Debug(
             "Dropping CE {CeId} — no longer Preparing and not committed (was still pathing)",
             id.Value);
-        return false;
+        return reject(GoalEndReason.Failed);
     }
 
-    private bool ValidateFate(FateId id)
+    private bool ValidateFate(FateId id, Func<GoalEndReason, bool> reject)
     {
         bool isPot = zones.GetZone().IsPotFate(id.Value);
         bool potsOnly = automatorContext.IsPotsAndTreasure;
@@ -112,7 +121,7 @@ public class GoalValidator
         {
             if (!isPot)
             {
-                return false;
+                return reject(GoalEndReason.Cancelled);
             }
         }
         else if (isPot)
@@ -125,7 +134,7 @@ public class GoalValidator
                     && !automatorConfig.ShouldFarmPotChests
                     && !automatorConfig.ShouldPrepositionToPots))
             {
-                return false;
+                return reject(GoalEndReason.Cancelled);
             }
         }
         else if (!automatorConfig.ShouldDoFates
@@ -134,7 +143,7 @@ public class GoalValidator
                      isPot,
                      automatorConfig.PreferPotFates))
         {
-            return false;
+            return reject(GoalEndReason.Cancelled);
         }
 
         if (isPot && IsValidPotPreposition(id))
@@ -142,7 +151,7 @@ public class GoalValidator
             if (IsLeavingForForkedTower())
             {
                 logger.Debug("Invalidating pot preposition {FateId} — Forked Tower registration is open", id.Value);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
             if (!potsOnly
@@ -154,15 +163,15 @@ public class GoalValidator
                     id.Value,
                     prepositionCe.Id.Value,
                     prepositionCe.Name);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
-            return PassesCompletionistFate(id.Value, potsOnly);
+            return PassesCompletionistFate(id.Value, potsOnly) || reject(GoalEndReason.Cancelled);
         }
 
         if (!fateRepository.HasFate(id))
         {
-            return false;
+            return reject(IsEngagedWithFate(id) ? GoalEndReason.Completed : GoalEndReason.Failed);
         }
 
         Fate? live = fateRepository.Snapshot().FirstOrDefault(f => f.Id == id);
@@ -178,7 +187,7 @@ public class GoalValidator
                     id.Value,
                     live.Progress,
                     fatesConfig.MaxFateProgressPercent);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
             if (isPot && potsConfig.ShouldSkipLivePot(live.TimeRemainingSeconds))
@@ -187,14 +196,14 @@ public class GoalValidator
                     "Dropping pot FATE {FateId} — {Minutes:F1}m left (skip threshold)",
                     id.Value,
                     live.TimeRemainingSeconds / 60.0);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
         }
 
         if (!IsEngagedWithFate(id) && IsLeavingForForkedTower())
         {
             logger.Debug("Invalidating FATE {FateId} (still pathing) — Forked Tower registration is open", id.Value);
-            return false;
+            return reject(GoalEndReason.Superseded);
         }
 
         if (isPot)
@@ -213,10 +222,10 @@ public class GoalValidator
                     id.Value,
                     potCe.Id.Value,
                     potCe.Name);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
-            return PassesCompletionistFate(id.Value, potsOnly);
+            return PassesCompletionistFate(id.Value, potsOnly) || reject(GoalEndReason.Cancelled);
         }
 
         if (!potsOnly
@@ -228,7 +237,7 @@ public class GoalValidator
                 "Invalidating FATE {FateId} (still pathing) — live pot {PotId}",
                 id.Value,
                 livePot.Id.Value);
-            return false;
+            return reject(GoalEndReason.Superseded);
         }
 
         if (!potsOnly
@@ -245,12 +254,12 @@ public class GoalValidator
                     ? Math.Max(0, (int)remaining.TotalSeconds)
                     : -1,
                 automatorConfig.CriticalEncounterDepartureLeadSeconds);
-            return false;
+            return reject(GoalEndReason.Superseded);
         }
 
         if (!PassesCompletionistFate(id.Value, potsOnly))
         {
-            return false;
+            return reject(GoalEndReason.Cancelled);
         }
 
         if (IsEngagedWithFate(id))
@@ -265,7 +274,7 @@ public class GoalValidator
                     id.Value,
                     engagedCe.Id.Value,
                     engagedCe.Name);
-                return false;
+                return reject(GoalEndReason.Superseded);
             }
 
             return true;
@@ -280,21 +289,21 @@ public class GoalValidator
             cutoff,
             potFarming,
             "FATE");
-        return decision.AllowStart;
+        return decision.AllowStart || reject(GoalEndReason.Superseded);
     }
 
-    private bool ValidateForkedTower(CriticalEncounterId id)
+    private bool ValidateForkedTower(CriticalEncounterId id, Func<GoalEndReason, bool> reject)
     {
         if (!forkedTower.IsEnabled || forkedTower.IsInsideTower())
         {
-            return false;
+            return reject(GoalEndReason.Cancelled);
         }
 
         if (criticalEncounterRepository.TryGetForkedTower() is not { } tower
             || tower.Id != id
             || !forkedTower.CanStillEnter(tower))
         {
-            return false;
+            return reject(GoalEndReason.Failed);
         }
 
         if (tower.IsPreparing())
@@ -306,7 +315,7 @@ public class GoalValidator
             || !memory.TryRemember<WaitingForForkedTowerMemory>(out WaitingForForkedTowerMemory wait)
             || !wait.IsFor(id))
         {
-            return false;
+            return reject(GoalEndReason.Failed);
         }
 
         // The teleport lands a moment after Battle starts; give it time before going back to farming.
@@ -317,7 +326,7 @@ public class GoalValidator
         }
 
         logger.Info("Forked Tower {Id} started without teleporting us in — resuming", id.Value);
-        return false;
+        return reject(GoalEndReason.Failed);
     }
 
     private static readonly TimeSpan ForkedTowerTeleportGrace = TimeSpan.FromSeconds(20);
@@ -339,6 +348,11 @@ public class GoalValidator
             && memory.TryRemember<GoalMemory>(out GoalMemory goal)
             && goal.Goal.GoalType is FateGoal(var goalId)
             && goalId == id);
+
+    private bool HasJoinedCriticalEncounter(CriticalEncounterId id) =>
+        criticalEncounterContext.GetCriticalEncounterId() == id
+        || (memory.TryRemember<CommittedCriticalEncounterMemory>(out CommittedCriticalEncounterMemory committed)
+            && committed.IsFor(id));
 
     private bool IsCommittedToCriticalEncounter(CriticalEncounterId id)
     {

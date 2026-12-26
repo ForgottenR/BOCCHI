@@ -1,5 +1,6 @@
 using BOCCHI.Automator.Data;
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -78,6 +79,8 @@ public class PathfindingHandler
             currentPathTask = null;
             PathStepSoftStop.Cancel(manager);
             mtr.Stop();
+            memory.Forget<GoalPathStepMemory>();
+            memory.Forget<BaseTeleportDelayMemory>();
             return;
         }
 
@@ -128,6 +131,15 @@ public class PathfindingHandler
         if (!memory.TryRemember<GoalPathStepMemory>(out GoalPathStepMemory path))
         {
             ResetPathfinding();
+            return;
+        }
+
+        if (memory.TryRemember<GoalMemory>(out GoalMemory activeGoal) && activeGoal.Goal.GoalType != path.Goal.GoalType)
+        {
+            logger.Debug("Route goal {RouteGoal} no longer matches active goal {ActiveGoal} — dropping stale route", path.Goal.GoalType, activeGoal.Goal.GoalType);
+            ResetPathfinding();
+            memory.Forget<GoalPathStepMemory>();
+            memory.Forget<BaseTeleportDelayMemory>();
             return;
         }
 
@@ -263,7 +275,12 @@ public class PathfindingHandler
                 // A route started while Return is still casting begins from the old place.
                 if (memory.TryRemember<ReturningStateMemory>(out ReturningStateMemory _))
                 {
-                    return;
+                    if (conditions[ConditionFlag.Casting] || conditions[ConditionFlag.Casting87])
+                    {
+                        return;
+                    }
+
+                    memory.Forget<ReturningStateMemory>();
                 }
 
                 if (zones.GetZone().IsInBasecamp() && !WaitForBaseTeleportDelay())
@@ -376,9 +393,7 @@ public class PathfindingHandler
             memory.TryAdd(new RouteUnreachableGoalMemory(goal.Goal, RouteUnreachableSkipTtl));
         }
 
-        memory.Forget<GoalPathStepMemory>();
-        memory.Forget<GoalMemory>();
-        memory.Forget<BaseTeleportDelayMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Failed);
     }
 
     private void PauseForManualPathing(string reason)
@@ -387,9 +402,7 @@ public class PathfindingHandler
         pathfinder.Stop();
         ResetPathfinding();
         consecutiveRoutingFails = 0;
-        memory.Forget<GoalPathStepMemory>();
-        memory.Forget<GoalMemory>();
-        memory.Forget<BaseTeleportDelayMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Cancelled);
         memory.TryAdd<NavigationInterruptedMemory>();
     }
 

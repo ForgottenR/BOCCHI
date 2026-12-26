@@ -1,4 +1,5 @@
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Common.Data.OccultCrescent;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.StateMemory;
@@ -179,7 +180,7 @@ public sealed unsafe class CombatPathfindCancelService
 
         if (memory.TryRemember<GoalMemory>(out _))
         {
-            memory.Forget<GoalMemory>();
+            GoalLifecycle.End(memory, GoalEndReason.Cancelled);
             memory.TryAdd<NavigationInterruptedMemory>();
         }
     }

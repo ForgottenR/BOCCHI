@@ -1,4 +1,5 @@
 using BOCCHI.Automator.Services;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Common;
 using BOCCHI.Common.Data.EventDrops;
 using BOCCHI.Common.Data.StateMemory;
@@ -158,7 +159,7 @@ public class CompletionistRenderer
 
         if (automator.IsActive)
         {
-            memory.Forget<GoalMemory>();
+            GoalLifecycle.End(memory, GoalEndReason.Cancelled);
             IllegalModeActivityWork.ForgetTravelLatches(memory);
             automator.SoftStopPathfinding();
             memory.Forget<NavigationInterruptedMemory>();

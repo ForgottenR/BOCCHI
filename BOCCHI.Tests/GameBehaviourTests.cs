@@ -563,10 +563,181 @@ public class GameBehaviourTests
         Assert.Equal(StatePriority.Never, Returning(memory, waitingForSafeWindow: true).GetScore());
     }
 
-    private static PathfindingHandler Pathfinding(AutomatorMemory memory, bool returnAvailable) =>
+    [Fact]
+    public void SupersededFateDoesNotLatchSurveyAndLeavingReturningClearsItsLatch()
+    {
+        AutomatorMemory memory = new();
+        IGoal fateGoal = new Goal { GoalType = new FateGoal(new FateId(2076)) };
+        IGoal ceGoal = new Goal { GoalType = new CriticalEncounterGoal(new CriticalEncounterId(51)) };
+        memory.TryAdd(new GoalMemory(fateGoal));
+        memory.TryAdd(new ReturningStateMemory(TimeSpan.FromSeconds(3)));
+        memory.TryAdd(new AutomaticTreasureSurveyMemory { PendingSurvey = true });
+
+        ReturningHandler returning = Returning(memory, waitingForSafeWindow: false);
+        Assert.Equal(StatePriority.VeryHigh, returning.GetScore());
+
+        returning.Exit(AutomatorState.Pathfinding);
+        Assert.False(memory.TryRemember<ReturningStateMemory>(out _));
+
+        memory.TryAdd(new ReturningStateMemory(TimeSpan.Zero));
+        GoalLifecycle.End(memory, GoalEndReason.Superseded);
+        Assert.False(GoalLifecycle.ConsumeCompletedGoal(memory));
+        Assert.False(memory.TryRemember<GoalMemory>(out _));
+        Assert.False(memory.TryRemember<ReturningStateMemory>(out _));
+
+        memory.TryAdd(new GoalMemory(ceGoal));
+        Assert.Equal(StatePriority.Never, returning.GetScore());
+    }
+
+    [Fact]
+    public void EnteringReturningDropsStaleRouteAndTeleportDelay()
+    {
+        AutomatorMemory memory = new();
+        IGoal goal = new Goal { GoalType = new FateGoal(new FateId(2076)) };
+        IPathCalculator calculator = StandIn.For<IPathCalculator>(c => c.Answers(
+            "Calculate",
+            Task.FromResult(PathCalculationResult.Planned([PathStep.Pathfind(Vector3.One, 5f)]))));
+        memory.TryAdd(new GoalPathStepMemory(goal, calculator, canReturnWhenPlanned: true));
+        memory.TryAdd(new BaseTeleportDelayMemory(TimeSpan.FromSeconds(5)));
+
+        PathfindingHandler pathfinding = Pathfinding(memory, returnAvailable: true);
+        pathfinding.Exit(AutomatorState.Returning);
+
+        Assert.False(memory.TryRemember<GoalPathStepMemory>(out _));
+        Assert.False(memory.TryRemember<BaseTeleportDelayMemory>(out _));
+    }
+
+    [Fact]
+    public void StaleReturnLatchOutsideCastDoesNotBlockPathStepExecution()
+    {
+        AutomatorMemory memory = new();
+        IGoal goal = new Goal { GoalType = new CriticalEncounterGoal(new CriticalEncounterId(52)) };
+        IPathCalculator calculator = StandIn.For<IPathCalculator>(c => c.Answers(
+            "Calculate",
+            Task.FromResult(PathCalculationResult.Planned([PathStep.Pathfind(Vector3.One, 5f)]))));
+        memory.TryAdd(new GoalMemory(goal));
+        memory.TryAdd(new GoalPathStepMemory(goal, calculator, canReturnWhenPlanned: true));
+        memory.TryAdd(new ReturningStateMemory(TimeSpan.Zero));
+
+        int executions = 0;
+        IPathStepExecutor executor = StandIn.For<IPathStepExecutor>(e => e.Answers(
+            "Execute",
+            _ =>
+            {
+                executions++;
+                return Task.FromResult(ChainResult.Success());
+            }));
+        PathfindingHandler pathfinding = Pathfinding(memory, returnAvailable: true, executor);
+
+        pathfinding.Handle();
+
+        Assert.Equal(1, executions);
+        Assert.False(memory.TryRemember<ReturningStateMemory>(out _));
+    }
+
+    [Fact]
+    public void RouteForAnotherGoalIsDroppedBeforeExecution()
+    {
+        AutomatorMemory memory = new();
+        IGoal oldGoal = new Goal { GoalType = new FateGoal(new FateId(2076)) };
+        IGoal newGoal = new Goal { GoalType = new CriticalEncounterGoal(new CriticalEncounterId(52)) };
+        IPathCalculator calculator = StandIn.For<IPathCalculator>(c => c.Answers(
+            "Calculate",
+            Task.FromResult(PathCalculationResult.Planned([PathStep.Pathfind(Vector3.One, 5f)]))));
+        memory.TryAdd(new GoalPathStepMemory(oldGoal, calculator, canReturnWhenPlanned: true));
+        memory.TryAdd(new GoalMemory(newGoal));
+
+        int executions = 0;
+        IPathStepExecutor executor = StandIn.For<IPathStepExecutor>(e => e.Answers(
+            "Execute",
+            _ =>
+            {
+                executions++;
+                return Task.FromResult(ChainResult.Success());
+            }));
+        PathfindingHandler pathfinding = Pathfinding(memory, returnAvailable: true, executor);
+
+        pathfinding.Handle();
+
+        Assert.Equal(0, executions);
+        Assert.False(memory.TryRemember<GoalPathStepMemory>(out _));
+        Assert.True(memory.TryRemember<GoalMemory>(out _));
+    }
+
+    [Fact]
+    public void GoalValidatorSeparatesInterruptedFateFromCompletedFate()
+    {
+        AutomatorMemory memory = new();
+        Fate liveFate = LiveFate(2076);
+        CriticalEncounter ce = (CriticalEncounter)System.Runtime.CompilerServices.RuntimeHelpers
+            .GetUninitializedObject(typeof(CriticalEncounter));
+        typeof(CriticalEncounter).GetField(nameof(CriticalEncounter.Id))!
+            .SetValue(ce, new CriticalEncounterId(51));
+        typeof(CriticalEncounter).GetField(nameof(CriticalEncounter.Name))!
+            .SetValue(ce, "Test CE");
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.State))!
+            .SetValue(ce, DynamicEventState.Warmup);
+        typeof(CriticalEncounter).GetProperty(nameof(CriticalEncounter.StartTimestamp))!
+            .SetValue(ce, (int)DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeSeconds());
+
+        IFateRepository fates = StandIn.For<IFateRepository>(f => f
+            .Answers("HasFate", args => (FateId)args[0]! == new FateId(2076))
+            .Answers("Snapshot", new List<Fate> { liveFate }));
+        IGoalValidator validator = new GoalValidator(
+            StandIn.For<ICriticalEncounterRepository>(r => r.Answers("SnapshotWithoutForkedTower", new List<CriticalEncounter> { ce })),
+            StandIn.For<ICriticalEncounterContext>(),
+            fates,
+            StandIn.For<IFateContext>(f => f.Answers("GetFateId", new FateId(2076))),
+            OccultCrescent(),
+            new AutomatorConfig
+            {
+                ShouldDoFates = true,
+                ShouldDoCriticalEncounters = true,
+                LeaveEngagedFateForCriticalEncounter = true,
+                CriticalEncounterDepartureLeadSeconds = 90,
+            },
+            new FatesConfig(),
+            new PotsConfig(),
+            new CriticalEncountersConfig(),
+            StandIn.For<IPotCycleTracker>(p => p.Answers("Snapshot", new PotCycleSnapshot())),
+            StandIn.For<IAutomatorContext>(),
+            memory,
+            StandIn.For<IFieldNoteTracker>(),
+            StandIn.For<IStartableCriticalEncounterFinder>(s => s.Answers("FindStartable", ce)),
+            StandIn.For<IForkedTowerRegistration>(),
+            StandIn.For<ICondition>(),
+            StandIn.For<IObjectTable>(),
+            new QuietLog<GoalValidator>());
+
+        IGoal fateGoal = new Goal { GoalType = new FateGoal(new FateId(2076)) };
+        memory.TryAdd(new GoalMemory(fateGoal));
+        memory.TryAdd(new GoalPathStepMemory(
+            fateGoal,
+            StandIn.For<IPathCalculator>(c => c.Answers("Calculate", Task.FromResult(PathCalculationResult.NoTravelNeeded())))));
+
+        GoalValidationResult interrupted = validator.Validate(fateGoal);
+        Assert.False(interrupted.IsValid);
+        Assert.Equal(GoalEndReason.Superseded, interrupted.EndReason);
+
+        GoalLifecycle.End(memory, interrupted.EndReason);
+        Assert.False(memory.TryRemember<GoalPathStepMemory>(out _));
+        Assert.False(GoalLifecycle.ConsumeCompletedGoal(memory));
+
+        ((StandIn)(object)fates).Answers("HasFate", false);
+        memory.TryAdd(new CommittedFateMemory(new FateId(2076)));
+        GoalValidationResult finished = validator.Validate(fateGoal);
+        Assert.False(finished.IsValid);
+        Assert.Equal(GoalEndReason.Completed, finished.EndReason);
+
+        memory.TryAdd(new GoalMemory(fateGoal));
+        GoalLifecycle.End(memory, finished.EndReason);
+        Assert.True(GoalLifecycle.ConsumeCompletedGoal(memory));
+    }
+
+    private static PathfindingHandler Pathfinding(AutomatorMemory memory, bool returnAvailable, IPathStepExecutor? executor = null) =>
         new(
             memory,
-            StandIn.For<IPathStepExecutor>(e => e.Answers("Execute", Task.FromResult(ChainResult.Success()))),
+            executor ?? StandIn.For<IPathStepExecutor>(e => e.Answers("Execute", Task.FromResult(ChainResult.Success()))),
             StandIn.For<IChainManager>(),
             StandIn.For<IObjectTable>(o => o.Answers("LocalPlayer", StandIn.For<IPlayerCharacter>())),
             StandIn.For<IPathfinder>(),

@@ -428,7 +428,8 @@ public class Automator
 
         if (memory.TryRemember<GoalMemory>(out GoalMemory goal))
         {
-            if (!validator.Validate(goal.Goal))
+            GoalValidationResult validation = validator.Validate(goal.Goal);
+            if (!validation.IsValid)
             {
                 // Only after taking part in the FATE; otherwise it waits among high-level mobs for a buff that never comes.
                 if (goal.Goal.GoalType is FateGoal fateGoal
@@ -446,9 +447,10 @@ public class Automator
                     _ => goal.Goal.Describe(),
                 };
                 logger.Debug(
-                    "Goal no longer valid ({Goal}) — aborting pathfinding",
-                    goalLabel);
-                memory.Forget<GoalMemory>();
+                    "Goal no longer valid ({Goal}, {EndReason}) — aborting pathfinding",
+                    goalLabel,
+                    validation.EndReason);
+                GoalLifecycle.End(memory, validation.EndReason);
                 IllegalModeActivityWork.ForgetTravelLatches(memory);
                 SoftStopPathfinding();
             }
@@ -732,7 +734,7 @@ public class Automator
 
     private void BeginExclusivePotChestFarm(PotChestFarmMemory farm)
     {
-        memory.Forget<GoalMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Cancelled);
         IllegalModeActivityWork.ForgetTravelLatches(memory);
         memory.Forget<ReturningStateMemory>();
         SoftStopPathfinding();

@@ -337,6 +337,8 @@ public sealed class PotChestFarmMemory
 
 public sealed class GoalPathStepMemory(IGoal goal, IPathCalculator calculator, bool pauseWhenPlanCompletes = false, bool canReturnWhenPlanned = false)
 {
+    public IGoal Goal => goal;
+
     private Task<PathCalculationResult>? pathStepTask = calculator.Calculate(goal);
 
     public bool CanReturnWhenPlanned { get; } = canReturnWhenPlanned;
