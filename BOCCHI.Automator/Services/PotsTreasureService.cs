@@ -1,4 +1,5 @@
 using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services.Goals;
 using BOCCHI.Automator.Services.PotTreasure;
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
@@ -403,7 +404,7 @@ public class PotsTreasureService
             return;
         }
 
-        memory.Forget<GoalMemory>();
+        GoalLifecycle.End(memory, GoalEndReason.Superseded);
         memory.Forget<GoalPathStepMemory>();
         memory.Forget<NavigationInterruptedMemory>();
         memory.TryAdd(new GoalMemory(goalFactory.Fate(pot.Id)));
