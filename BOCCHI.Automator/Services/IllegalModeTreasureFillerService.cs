@@ -1,4 +1,6 @@
 using BOCCHI.Automator.Data;
+using BOCCHI.Automator.Services.Goals;
+using BOCCHI.Automator.Services.InstanceRotation;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Fates;
 using BOCCHI.Common.Data.Goals;
@@ -31,6 +33,7 @@ public class IllegalModeTreasureFillerService
     ICondition conditions,
     IObjectTable objects,
     AutomatorConfig automatorConfig,
+    InstanceRotationRequest rotationRequest,
     FatesConfig fatesConfig,
     PotsConfig potsConfig,
     TreasureConfig treasureConfig,
@@ -42,8 +45,6 @@ public class IllegalModeTreasureFillerService
     private readonly OutrunTimer outrun = new();
 
     private bool defendingHunt;
-
-    private bool hadPrimaryActivity;
 
     private bool hadFillerHunt;
 
@@ -69,7 +70,7 @@ public class IllegalModeTreasureFillerService
             return;
         }
 
-        if (automator.SuspendedForShopping)
+        if (automator.SuspendedForShopping || automator.SuspendedForInstanceRotation)
         {
             return;
         }
@@ -86,9 +87,16 @@ public class IllegalModeTreasureFillerService
             return;
         }
 
+        if (rotationRequest.IsPending)
+        {
+            DrainForInstanceRotation();
+            return;
+        }
+
         EnsureSurveyMemory(out AutomaticTreasureSurveyMemory survey);
         ClearSurveyLatchIfSightUnavailable(survey);
 
+        bool completedGoal = GoalLifecycle.ConsumeCompletedGoal(memory);
         bool fillerBusy = IllegalModeActivityWork.HasFillerBlockingActivity(memory);
         bool primaryActivityNow = IllegalModeActivityWork.HasPrimaryActivity(memory);
         if (primaryActivityNow)
@@ -96,12 +104,10 @@ public class IllegalModeTreasureFillerService
             RememberPotPrimaryIfAny();
         }
 
-        if (hadPrimaryActivity && !primaryActivityNow)
+        if (completedGoal && !primaryActivityNow)
         {
             OnActivityCompleted(survey);
         }
-
-        hadPrimaryActivity = primaryActivityNow;
 
         if (hunter.ManagedByIllegalModeFiller && hunter.Running)
         {
@@ -147,6 +153,17 @@ public class IllegalModeTreasureFillerService
 
     private void UpdateRunningFillerHunt(bool activityNow)
     {
+        if (hunter.UnsafeTreasureWindowActive)
+        {
+            if (!hunter.Paused)
+            {
+                logger.Info("Illegal Mode: pausing treasure hunt — unsafe weather window");
+            }
+
+            PauseHuntForYield();
+            return;
+        }
+
         if (TriageSession.IsActive(memory))
         {
             PauseHuntForYield();
@@ -452,6 +469,11 @@ public class IllegalModeTreasureFillerService
 
     private void OnActivityCompleted(AutomaticTreasureSurveyMemory survey)
     {
+        if (memory.TryRemember<GoalMemory>(out GoalMemory _))
+        {
+            return;
+        }
+
         if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _))
         {
             return;
@@ -558,6 +580,13 @@ public class IllegalModeTreasureFillerService
 
     private void LatchPostActivityHunt(AutomaticTreasureSurveyMemory survey, string reason)
     {
+        if (survey.IsRetryBlocked(DateTime.UtcNow))
+        {
+            survey.PendingSurvey = false;
+            logger.Debug("Illegal Mode: Treasure Sight survey suppressed — retry backoff active");
+            return;
+        }
+
         if (!HasTreasureSight)
         {
             survey.PendingSurvey = false;
@@ -615,6 +644,7 @@ public class IllegalModeTreasureFillerService
     {
         if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _)
             || !hunter.IsVnavAvailable
+            || hunter.UnsafeTreasureWindowActive
             || TriageSession.IsActive(memory))
         {
             return;
@@ -707,7 +737,8 @@ public class IllegalModeTreasureFillerService
 
     private bool ShouldStartHunt(AutomaticTreasureSurveyMemory survey)
     {
-        if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _))
+        if (memory.TryRemember<NavigationInterruptedMemory>(out NavigationInterruptedMemory _)
+            || hunter.UnsafeTreasureWindowActive)
         {
             return false;
         }
@@ -745,6 +776,17 @@ public class IllegalModeTreasureFillerService
         if (ShouldDeferToPotChestFarm())
         {
             PauseHuntForYield();
+            return;
+        }
+
+        if (hunter.UnsafeTreasureWindowActive)
+        {
+            PauseHuntForYield();
+            if (EzThrottler.Throttle("IllegalModeMapHuntUnsafeWindow", 60000))
+            {
+                logger.Info("Illegal Mode: holding treasure hunt off — unsafe weather window");
+            }
+
             return;
         }
 
@@ -815,9 +857,25 @@ public class IllegalModeTreasureFillerService
         }
     }
 
+    private void DrainForInstanceRotation()
+    {
+        if (hunter.ManagedByIllegalModeFiller && hunter.Running)
+        {
+            PauseHuntForYield();
+        }
+        else
+        {
+            automator.SetSuspendedForTreasure(false);
+        }
+
+        StopDefendingHunt();
+        memory.Forget<AutomaticTreasureSurveyMemory>();
+        hadFillerHunt = false;
+        potFatePrimary = null;
+    }
+
     private void ResetSession()
     {
-        hadPrimaryActivity = false;
         hadFillerHunt = false;
         loggedSightUnavailable = false;
         potFatePrimary = null;

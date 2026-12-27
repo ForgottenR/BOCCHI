@@ -182,6 +182,11 @@ public class TreasureHunterService
 
         if (config.SkipUnsafeTreasureWindows && IsUnsafeTreasureWindow())
         {
+            if (travelLeg.IsRunning || activeChain != null || pathfinder.GetState() != PathfindingState.Idle)
+            {
+                SoftStopMovement();
+            }
+
             if (EzThrottler.Throttle("TreasureHunt::IdleUnsafe", 60000))
             {
                 log.Debug("Treasure hunt idle: Unsafe window (SkipUnsafeTreasureWindows)");
@@ -420,11 +425,11 @@ public class TreasureHunterService
 
     public bool Paused { get; private set; }
 
+    public bool UnsafeTreasureWindowActive =>
+        config.SkipUnsafeTreasureWindows && IsUnsafeTreasureWindow();
+
     public bool WaitingForSafeWindow =>
-        Running
-        && !Paused
-        && config.SkipUnsafeTreasureWindows
-        && IsUnsafeTreasureWindow();
+        Running && !Paused && UnsafeTreasureWindowActive;
 
     public int StepIndex { get; private set; }
 
@@ -1187,6 +1192,16 @@ public class TreasureHunterService
         IGameObject? present = FindCoffer(step.NodeId);
         if (present != null && !OpenTreasureCofferChain.IsOpenedOrLooted(present))
         {
+            if (walkLiveBindPosition is { } previous && previous.Distance2D(present.Position) > 0.5f)
+            {
+                log.Debug(
+                    "Treasure target moved {NodeId}: object={GameObjectId:X}, previous={Previous:f2}, current={Current:f2}",
+                    step.NodeId,
+                    present.GameObjectId,
+                    previous,
+                    present.Position);
+            }
+
             walkLiveBindPosition = present.Position;
         }
 

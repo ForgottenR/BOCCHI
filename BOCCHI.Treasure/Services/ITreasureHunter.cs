@@ -11,6 +11,8 @@ public interface ITreasureHunter
 
     bool WaitingForSafeWindow { get; }
 
+    bool UnsafeTreasureWindowActive { get; }
+
     int StepIndex { get; }
 
     int StepCount { get; }
