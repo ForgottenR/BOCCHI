@@ -146,6 +146,35 @@
         "waiting": "許可した FATE や CE が始まるのを待っています。"
       }
     },
+    "instance_rotation": {
+      "label": "インスタンスローテーション",
+      "duty_remaining": "コンテンツ残り時間",
+      "population": "インスタンス人数",
+      "leaving": "[BOCCHI] インスタンスローテーション：自動化が待機状態になってから退出し、同じエリアに再入場します。",
+      "resumed": "[BOCCHI] クレセントアイルに入場し、不正モードを再開しました。",
+      "states": {
+        "Idle": "停止中",
+        "Monitoring": "監視中",
+        "AwaitingQuiescence": "自動化の待機を待っています",
+        "Leaving": "現在のエリアから退出中",
+        "Cooldown": "再入場待ち",
+        "Entering": "入場を申請中",
+        "AwaitingReady": "マップとナビの準備を待っています",
+        "Failed": "ローテーション失敗"
+      },
+      "failures": {
+        "left_before_suspension": "自動化を一時停止する前にエリアを離れたため、不正モードを停止しました。",
+        "unexpected_occult_territory": "予期しないクレセントアイルのエリアに入ったため、ローテーションを停止しました。",
+        "unexpected_reentry": "再入場待ちにコンテンツへ戻ったため、ローテーションを停止しました。",
+        "exit_timeout": "退出が繰り返しタイムアウトしたため、ローテーションを停止しました。",
+        "entry_timeout": "入場が繰り返しタイムアウトしたため、ローテーションを停止しました。",
+        "ready_timeout": "入場後にマップまたはナビが準備できないため、ローテーションを停止しました。",
+        "exit_unavailable": "DailyRoutines の退出機能が利用できないため、ローテーションを停止しました。",
+        "entry_unavailable": "DailyRoutines の入場機能が利用できないため、ローテーションを停止しました。",
+        "cancelled": "ローテーションをキャンセルし、不正モードを停止しました。",
+        "runtime_error": "ローテーションでエラーが発生し、不正モードを停止しました。詳細はログを確認してください。"
+      }
+    },
     "mob_farmer": {
       "title": "モブファーム",
       "start": "モブファームを開始",

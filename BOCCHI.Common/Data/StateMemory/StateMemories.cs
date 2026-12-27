@@ -39,6 +39,10 @@ public sealed class AutomaticTreasureSurveyMemory
     public int MinAcceptedRevision { get; set; }
 
     public DateTime SurveyWaitDeadlineUtc { get; set; }
+
+    public DateTime RetryAfterUtc { get; set; } = DateTime.MinValue;
+
+    public bool IsRetryBlocked(DateTime utcNow) => utcNow < RetryAfterUtc;
 }
 
 public sealed class WaitingForCriticalEncounterMemory(CriticalEncounterId encounterId)
@@ -79,11 +83,15 @@ public sealed class CommittedFateMemory(FateId fateId)
 
 public sealed class SuspendTravelForActivityMemory;
 
+public sealed class PendingFateCombatApproachMemory;
+
 public sealed class WaitingForPotFateMemory;
 
 public sealed class PendingPotChestFarmMemory(FateId fateId)
 {
     public FateId FateId { get; } = fateId;
+
+    public DateTimeOffset BuffWaitStartedUtc { get; set; } = DateTimeOffset.MinValue;
 }
 
 public sealed class NavigationInterruptedMemory;
@@ -331,9 +339,13 @@ public sealed class PotChestFarmMemory
     }
 }
 
-public sealed class GoalPathStepMemory(IGoal goal, IPathCalculator calculator, bool pauseWhenPlanCompletes = false)
+public sealed class GoalPathStepMemory(IGoal goal, IPathCalculator calculator, bool pauseWhenPlanCompletes = false, bool canReturnWhenPlanned = false)
 {
+    public IGoal Goal => goal;
+
     private Task<PathCalculationResult>? pathStepTask = calculator.Calculate(goal);
+
+    public bool CanReturnWhenPlanned { get; } = canReturnWhenPlanned;
 
     private bool emptyPlan;
 

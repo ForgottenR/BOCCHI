@@ -8,9 +8,34 @@
     "triage": "Triage",
     "treasure": "Treasure",
     "repair": "Repair",
-    "death": "When you die"
+    "death": "When you die",
+    "instance_rotation": "Instance rotation"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "Rotate instances automatically",
+      "tooltip": "After the configured stay time or sustained low population, wait for current automation to finish, leave and re-enter the same South or North Horn area, then resume Illegal Mode. Entry uses DailyRoutines; required modules are enabled automatically."
+    },
+    "instance_stay_minutes": {
+      "label": "Time in each instance (minutes)",
+      "tooltip": "Uses the game's actual three-hour duty timer. Rotation starts once there is no FATE, CE, combat, navigation, treasure hunt or other automated work in progress."
+    },
+    "rotate_when_population_low": {
+      "label": "Rotate on low population",
+      "tooltip": "Also leave and re-enter after two consecutive server-backed member-list samples below the configured population. Can be restricted to locked instances so fresh islands are not repeatedly exited."
+    },
+    "minimum_instance_population": {
+      "label": "Population threshold",
+      "tooltip": "Population below which rotation may trigger (moderately low is enough when lock is required; does not need to drop to almost empty). Uses the server member list, not nearby players."
+    },
+    "require_instance_locked_for_population_rotation": {
+      "label": "Only rotate low population in locked instances",
+      "tooltip": "Leave only once the instance has stopped receiving new players and its population is below the threshold. Locked instances only lose players, and a newly joined island has recent join times so it will not be exited again immediately."
+    },
+    "instance_lock_quiet_minutes": {
+      "label": "Lock detection: minutes without new arrivals",
+      "tooltip": "Treats the instance as locked when no member has joined more recently than this many minutes ago (computed from member-list join timestamps; the highest join epoch). Community convention for judging old/locked islands."
+    },
     "should_do_fates": {
       "label": "Do FATEs"
     },
@@ -33,6 +58,10 @@
     "should_do_critical_encounters": {
       "label": "Do Critical Encounters"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE departure lead time (seconds)",
+      "tooltip": "Wait until a Critical Encounter is this close to starting before travelling to it, including redirecting travel to a FATE. 0 goes as soon as it appears. If the start time is unknown, go immediately to avoid missing it."
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "Leave mid-FATE for a CE",
       "tooltip": "Also leaves a FATE you are fighting in when a Critical Encounter's registration is about to close (same seconds as above). Pot FATEs are never left while Prefer pot FATEs is on."
@@ -45,7 +74,9 @@
         "wrath_combo": "Wrath Combo + BOCCHI AI",
         "rotation_solver_reborn": "Rotation Solver Reborn + BOCCHI AI",
         "boss_mod": "BossMod rotation",
-        "boss_mod_reborn": "BossMod Reborn rotation"
+        "boss_mod_reborn": "BossMod Reborn rotation",
+        "wrath_combo_bmr_native": "Wrath Combo + BMR native AI",
+        "rotation_solver_reborn_bmr_native": "Rotation Solver Reborn + BMR native AI"
       }
     },
     "disabled_wrath_occult_options": {
@@ -86,6 +117,10 @@
       "button": "Update presets",
       "button_tooltip": "Rebuild BOCCHI's BossMod presets from the settings below. Changes you made to those presets in BossMod are lost.",
       "button_tooltip_auto_on": "Not needed while Update presets automatically is on."
+    },
+    "native_ai_force_central_enemy": {
+      "label": "Target the centre of the enemy pack with native BMR AI",
+      "tooltip": "With BMR native AI, select the enemy nearest to the pack's centre every 0.5 seconds, with dangerous enemies taking priority. Disable to let BMR choose targets."
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

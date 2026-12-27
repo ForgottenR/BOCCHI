@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using BOCCHI.Common.Config;
+using BOCCHI.Automator.Services.InstanceRotation;
 using System.Text.Json;
 using Ocelot.Config;
 using Ocelot.Config.Fields;
@@ -144,7 +145,15 @@ public class TranslationTests
             .Concat(new[] { "already_applying", "not_in_occult_crescent", "no_knowledge_crystal", "outside_buff_circle" }
                 .Select(r => $"windows.main.buffs.disabled.{r}"))
             .Concat(new[] { "needs_plugin", "wrong_fork", "no_boss_mod" }
-                .Select(k => $"windows.main.automation.combat_setup.{k}"));
+                .Select(k => $"windows.main.automation.combat_setup.{k}"))
+            .Concat(Enum.GetValues<InstanceRotationState>()
+                .Select(v => $"windows.main.automation.instance_rotation.states.{v}"))
+            .Concat(new[]
+                {
+                    "left_before_suspension", "unexpected_occult_territory", "unexpected_reentry", "exit_timeout",
+                    "entry_timeout", "ready_timeout", "exit_unavailable", "entry_unavailable", "cancelled", "runtime_error",
+                }
+                .Select(k => $"windows.main.automation.instance_rotation.failures.{k}"));
 
         Assert.Empty(keys.Where(k => !Texts.Value["en"].ContainsKey(k)));
     }

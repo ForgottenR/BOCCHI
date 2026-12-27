@@ -27,6 +27,8 @@ public sealed class InstanceRotationService(
 
     private DateTimeOffset nextWaitingLogAt;
 
+    private bool? lastLoggedLockState;
+
     public InstanceRotationState State => stateMachine.State;
 
     public InstanceRotationTrigger Trigger => stateMachine.Trigger;
@@ -54,11 +56,14 @@ public sealed class InstanceRotationService(
                 config.AutoRotateInstance,
                 TimeSpan.FromMinutes(config.InstanceStayMinutes),
                 config.RotateWhenPopulationLow,
-                config.MinimumInstancePopulation);
+                config.MinimumInstancePopulation,
+                config.RequireInstanceLockedForPopulationRotation,
+                TimeSpan.FromMinutes(config.InstanceLockQuietMinutes));
             DateTimeOffset now = DateTimeOffset.UtcNow;
             InstanceRotationAction action = stateMachine.Update(now, frame, settings);
             Execute(action, frame);
             entryQueueDiagnostics.Update(State, stateMachine.TargetTerritory, frame.TerritoryId, now);
+            LogLockState(frame);
             LogProgress(previousState, frame, now);
         }
         catch (Exception exception)
@@ -80,6 +85,35 @@ public sealed class InstanceRotationService(
 
         stateMachine.Reset();
         request.IsPending = false;
+    }
+
+    private void LogLockState(InstanceRotationFrame frame)
+    {
+        if (State != InstanceRotationState.Monitoring || !config.RotateWhenPopulationLow)
+        {
+            lastLoggedLockState = null;
+            return;
+        }
+
+        if (frame.Population is not { } population)
+        {
+            return;
+        }
+
+        bool? locked = InstanceLockRules.IsLocked(population, TimeSpan.FromMinutes(config.InstanceLockQuietMinutes));
+        if (locked == lastLoggedLockState)
+        {
+            return;
+        }
+
+        lastLoggedLockState = locked;
+        string label = locked == true ? "locked (no new arrivals)" : locked == false ? "open to new players" : "unknown";
+        logger.Info(
+            "Instance rotation lock status: {LockStatus}; population={Population}, newest join elapsed={NewestJoin}s, quiet threshold={Quiet}m",
+            label,
+            population.Count,
+            population.NewestJoinElapsedSeconds?.ToString() ?? "unknown",
+            config.InstanceLockQuietMinutes);
     }
 
     private void LogProgress(InstanceRotationState previousState, InstanceRotationFrame frame, DateTimeOffset now)

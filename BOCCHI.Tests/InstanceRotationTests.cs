@@ -22,6 +22,7 @@ using System.Reflection;
 using Ocelot.Services.Translation;
 using Ocelot.Windows;
 using Xunit;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace BOCCHI.Tests;
 
@@ -180,6 +181,125 @@ public class InstanceRotationTests
         machine.Update(Start.AddSeconds(21), Frame(population: new InstancePopulationSample(8, 4)), settings);
         machine.Update(Start.AddSeconds(22), Frame(population: new InstancePopulationSample(8, 5)), settings);
         Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+    }
+
+    [Fact]
+    public void LockedModeratelyLowPopulationTriggersWithoutWaitingForExtremeCount()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true, requireLocked: true, minimumPopulation: 20);
+
+        Assert.Equal(InstanceRotationAction.None,
+            machine.Update(Start, Frame(population: new InstancePopulationSample(12, 1, 700)), settings));
+        Assert.Equal(InstanceRotationAction.None,
+            machine.Update(Start.AddSeconds(10), Frame(population: new InstancePopulationSample(12, 2, 710)), settings));
+
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+        Assert.Equal(InstanceRotationTrigger.PopulationLow, machine.Trigger);
+    }
+
+    [Fact]
+    public void UnlockedOrFreshIslandLowPopulationDoesNotTriggerWhenLockRequired()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true, requireLocked: true, minimumPopulation: 20);
+
+        for (int i = 1; i <= 8; i++)
+        {
+            Assert.Equal(InstanceRotationAction.None,
+                machine.Update(Start.AddSeconds(i * 10), Frame(population: new InstancePopulationSample(2, i, 20 + (uint)i)), settings));
+        }
+
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
+    public void NewArrivalDuringCountingResetsLowSampleStreak()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true, requireLocked: true, minimumPopulation: 20);
+
+        machine.Update(Start, Frame(population: new InstancePopulationSample(12, 1, 700)), settings);
+        machine.Update(Start.AddSeconds(10), Frame(population: new InstancePopulationSample(12, 2, 5)), settings);
+        machine.Update(Start.AddSeconds(20), Frame(population: new InstancePopulationSample(12, 3, 705)), settings);
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+
+        machine.Update(Start.AddSeconds(30), Frame(population: new InstancePopulationSample(12, 4, 715)), settings);
+        Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
+    }
+
+    [Fact]
+    public void MissingArrivalAgeDoesNotSatisfyLockRequirement()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true, requireLocked: true, minimumPopulation: 20);
+
+        for (int i = 1; i <= 4; i++)
+        {
+            machine.Update(Start.AddSeconds(i * 10), Frame(population: new InstancePopulationSample(3, i)), settings);
+        }
+
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
+    public void FreshUnlockedIslandAfterRotationNeverImmediatelyExitsEvenPastBackoff()
+    {
+        InstanceRotationStateMachine machine = new();
+        InstanceRotationSettings settings = Settings(rotateWhenLow: true, requireLocked: true, minimumPopulation: 20);
+        CompleteLowPopulationRotation(machine, settings, newestJoinElapsedSeconds: 700);
+
+        Assert.True(machine.PopulationRotationAllowedAt.HasValue);
+        DateTimeOffset afterBackoff = machine.PopulationRotationAllowedAt!.Value.AddMinutes(5);
+
+        for (int i = 0; i < 5; i++)
+        {
+            DateTimeOffset at = afterBackoff.AddSeconds(i * 10);
+            Assert.Equal(InstanceRotationAction.None,
+                machine.Update(at, Frame(population: new InstancePopulationSample(4, 10 + i, 30 + (uint)(i * 10))), settings));
+        }
+
+        Assert.Equal(InstanceRotationState.Monitoring, machine.State);
+    }
+
+    [Fact]
+    public void InstanceLockRuleThresholdBoundary()
+    {
+        TimeSpan threshold = TimeSpan.FromMinutes(10);
+        Assert.Null(InstanceLockRules.IsLocked(null, threshold));
+        Assert.Null(InstanceLockRules.IsLocked(new InstancePopulationSample(10, 1), threshold));
+        Assert.False(InstanceLockRules.IsLocked(new InstancePopulationSample(10, 1, 599), threshold));
+        Assert.True(InstanceLockRules.IsLocked(new InstancePopulationSample(10, 1, 600), threshold));
+        Assert.False(InstanceLockRules.IsLocked(new InstancePopulationSample(10, 1, 599), null));
+        Assert.True(InstanceLockRules.IsLocked(new InstancePopulationSample(10, 1, 600), null));
+    }
+
+    [Fact]
+    public void PopulationSamplerUsesJoinTimestampMaxNotCountdownRemainingTime()
+    {
+        const uint nowUnix = 1_798_584_300u;
+        ContentMemberEntryLayout[] entries =
+        [
+            new() { JoinTimestampUnixSeconds = 0, RemainingDutySeconds = 0 },
+            new() { JoinTimestampUnixSeconds = nowUnix - 700, RemainingDutySeconds = 10800 - 700 },
+            new() { JoinTimestampUnixSeconds = nowUnix - 120, RemainingDutySeconds = 10800 - 120 },
+            new() { JoinTimestampUnixSeconds = nowUnix - 60, RemainingDutySeconds = 10800 - 60 },
+            new() { JoinTimestampUnixSeconds = 0, RemainingDutySeconds = 1 },
+        ];
+
+        Assert.Equal(60u, InstancePopulationSampler.ComputeNewestJoinElapsedSeconds(entries, nowUnix));
+        Assert.Null(InstancePopulationSampler.ComputeNewestJoinElapsedSeconds([new ContentMemberEntryLayout { JoinTimestampUnixSeconds = 0 }], nowUnix));
+        Assert.Null(InstancePopulationSampler.ComputeNewestJoinElapsedSeconds(ReadOnlySpan<ContentMemberEntryLayout>.Empty, nowUnix));
+        Assert.Equal(0u, InstancePopulationSampler.ComputeNewestJoinElapsedSeconds(
+            [new ContentMemberEntryLayout { JoinTimestampUnixSeconds = nowUnix + 2, RemainingDutySeconds = 10798 }], nowUnix));
+    }
+
+    [Fact]
+    public void ContentMemberEntryLayoutPinsVerifiedNativeOffsets()
+    {
+        Assert.Equal(16, System.Runtime.CompilerServices.Unsafe.SizeOf<ContentMemberEntryLayout>());
+        Assert.Equal(0x0, System.Runtime.InteropServices.Marshal.OffsetOf<ContentMemberEntryLayout>(nameof(ContentMemberEntryLayout.JoinTimestampUnixSeconds)).ToInt32());
+        Assert.Equal(0x4, System.Runtime.InteropServices.Marshal.OffsetOf<ContentMemberEntryLayout>(nameof(ContentMemberEntryLayout.RemainingDutySeconds)).ToInt32());
     }
 
     [Fact]
@@ -814,10 +934,10 @@ public class InstanceRotationTests
         return (service, runtime, request);
     }
 
-    private static void CompleteLowPopulationRotation(InstanceRotationStateMachine machine, InstanceRotationSettings settings)
+    private static void CompleteLowPopulationRotation(InstanceRotationStateMachine machine, InstanceRotationSettings settings, uint newestJoinElapsedSeconds = 1200)
     {
-        machine.Update(Start, Frame(population: new InstancePopulationSample(8, 1)), settings);
-        machine.Update(Start.AddSeconds(1), Frame(population: new InstancePopulationSample(8, 2)), settings);
+        machine.Update(Start, Frame(population: new InstancePopulationSample(8, 1, newestJoinElapsedSeconds)), settings);
+        machine.Update(Start.AddSeconds(1), Frame(population: new InstancePopulationSample(8, 2, newestJoinElapsedSeconds)), settings);
         Assert.Equal(InstanceRotationState.AwaitingQuiescence, machine.State);
         machine.Update(Start.AddSeconds(2), Frame(canSuspend: true), settings);
         machine.Update(Start.AddSeconds(3), Frame(), settings);
@@ -830,8 +950,8 @@ public class InstanceRotationTests
         Assert.Equal(InstanceRotationState.Monitoring, machine.State);
     }
 
-    private static InstanceRotationSettings Settings(bool rotateWhenLow = false) =>
-        new(true, Minutes(90), rotateWhenLow, 10);
+    private static InstanceRotationSettings Settings(bool rotateWhenLow = false, bool requireLocked = false, int minimumPopulation = 10, float lockQuietMinutes = 10f) =>
+        new(true, Minutes(90), rotateWhenLow, minimumPopulation, requireLocked, TimeSpan.FromMinutes(lockQuietMinutes));
 
     private static TimeSpan Minutes(int value) => TimeSpan.FromMinutes(value);
 

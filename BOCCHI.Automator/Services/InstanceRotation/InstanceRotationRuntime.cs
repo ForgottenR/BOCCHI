@@ -113,6 +113,20 @@ public sealed class InstanceRotationRuntime(
     }
 }
 
+// Do not use FFXIVClientStructs' InfoProxyContentMember.ContentMemberData here: its field names are mislabelled
+// in CS (PR #1865, still unfixed in aers/ottercorp). Verified against live CN client process memory on 2026-12-30:
+//   - Offset 0x0 (named EntityId in CS) is the member's Unix join timestamp in seconds (constant per member).
+//   - Offset 0x4 (named TimeElapsedSeconds) is the member's remaining duty seconds, counting down at 1s/s.
+//   - All rows satisfy (now - field0) + field1 ~= 10820 (10800s duty length + small constant clock/packet offset).
+//   - Offset 0x8 (named Location/TerritoryType in CS) held values like 23..40, not TerritoryType; left undeclared.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
+public struct ContentMemberEntryLayout
+{
+    [System.Runtime.InteropServices.FieldOffset(0x0)] public uint JoinTimestampUnixSeconds;
+
+    [System.Runtime.InteropServices.FieldOffset(0x4)] public uint RemainingDutySeconds;
+}
+
 public sealed unsafe class InstancePopulationSampler
 {
     private uint territory;
@@ -146,10 +160,10 @@ public sealed unsafe class InstancePopulationSampler
         if (sampleAt is { } due && now >= due)
         {
             sampleAt = null;
-            int count = ReadPopulation();
+            (int count, uint? newestJoinElapsedSeconds) = ReadPopulation();
             if (count > 0)
             {
-                Current = new InstancePopulationSample(count, ++sequence);
+                Current = new InstancePopulationSample(count, ++sequence, newestJoinElapsedSeconds);
             }
         }
 
@@ -162,10 +176,54 @@ public sealed unsafe class InstancePopulationSampler
         return Current;
     }
 
-    private static int ReadPopulation()
+    private const int MemberDataFieldOffset = 0xD0;
+    private const int MaxMemberEntries = 200;
+
+    private const long MinPlausibleUnixJoinSeconds = 1_600_000_000L;
+
+    public static uint? ComputeNewestJoinElapsedSeconds(ReadOnlySpan<ContentMemberEntryLayout> entries, long nowUnixSeconds)
+    {
+        long maxJoinTimestamp = 0;
+        foreach (ContentMemberEntryLayout entry in entries)
+        {
+            long joinTimestamp = entry.JoinTimestampUnixSeconds;
+            if (joinTimestamp < MinPlausibleUnixJoinSeconds || joinTimestamp > nowUnixSeconds + 300)
+            {
+                continue;
+            }
+
+            if (joinTimestamp > maxJoinTimestamp)
+            {
+                maxJoinTimestamp = joinTimestamp;
+            }
+        }
+
+        if (maxJoinTimestamp == 0)
+        {
+            return null;
+        }
+
+        return (uint)Math.Max(0, nowUnixSeconds - maxJoinTimestamp);
+    }
+
+    private static (int Count, uint? NewestJoinElapsedSeconds) ReadPopulation()
     {
         InfoProxyContentMember* proxy = InfoProxyContentMember.Instance();
-        return proxy == null ? 0 : checked((int)proxy->EntryCount);
+        if (proxy == null)
+        {
+            return (0, null);
+        }
+
+        int count = Math.Clamp((int)proxy->EntryCount, 0, MaxMemberEntries);
+        if (count == 0)
+        {
+            return (0, null);
+        }
+
+        ContentMemberEntryLayout* entries = (ContentMemberEntryLayout*)((byte*)proxy + MemberDataFieldOffset);
+        long nowUnixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        uint? newestAge = ComputeNewestJoinElapsedSeconds(new ReadOnlySpan<ContentMemberEntryLayout>(entries, count), nowUnixSeconds);
+        return (count, newestAge);
     }
 
     private static bool TryRequestPopulation()

@@ -8,9 +8,34 @@
     "triage": "トリアージ",
     "treasure": "トレジャー",
     "repair": "修理",
-    "death": "戦闘不能になったとき"
+    "death": "戦闘不能になったとき",
+    "instance_rotation": "インスタンスローテーション"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "インスタンスを自動でローテーション",
+      "tooltip": "滞在時間または人数が条件を満たしたら、現在の自動化の完了を待ち、同じ南征／北征エリアを退出して再入場し、不正モードを再開します。入場には DailyRoutines を使用し、必要なモジュールを自動で有効にします。"
+    },
+    "instance_stay_minutes": {
+      "label": "インスタンス滞在時間（分）",
+      "tooltip": "ゲームの実際の3時間のコンテンツタイマーを使用します。FATE、CE、戦闘、移動、宝箱探索、その他の自動化作業がなくなってからローテーションを開始します。"
+    },
+    "rotate_when_population_low": {
+      "label": "低人数時のローテーション",
+      "tooltip": "サーバーのメンバーリストで人数が設定値を2回連続で下回った場合にも離脱・再入場します。ロック済みの島だけに限定すると、新しい島を何度も退出しなくなります。"
+    },
+    "minimum_instance_population": {
+      "label": "ローテーション人数しきい値",
+      "tooltip": "この人数を下回るとローテーション条件を満たします（ロック条件付きなら極端に少なくなくても可）。近くのプレイヤーではなくサーバーのメンバーリストを使います。"
+    },
+    "require_instance_locked_for_population_rotation": {
+      "label": "ロックされた島でのみ人数でローテーション",
+      "tooltip": "新規参加者が来なくなった（ロックされた）島で、かつ人数がしきい値を下回った時だけ退出します。新規に入った島は在島時間が短いため即座に再退出されません。"
+    },
+    "instance_lock_quiet_minutes": {
+      "label": "ロック判定時間（新規入場なしの分数）",
+      "tooltip": "最後に入場したメンバーの入場時刻からこの分数以上経過している場合（新規入場者なし）、ロック済みとみなします。メンバーリストの入場タイムスタンプ（最大の入場エポック）を使用します。"
+    },
     "should_do_fates": {
       "label": "FATE をやる"
     },
@@ -33,6 +58,10 @@
     "should_do_critical_encounters": {
       "label": "クリティカルエンカウントをやる"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE 出発の残り時間（秒）",
+      "tooltip": "CE 開始まで残りこの秒数になってから向かいます。他の FATE への移動中も、この時間で CE に切り替えます。0 なら出現後すぐに向かいます。開始時間を取得できない場合は、逃さないようすぐに出発します。"
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "FATE 途中でも CE へ",
       "tooltip": "戦闘中の FATE でも、CE の受付が終わりそうなら抜けます（秒数は上と同じ）。「マジックポットFATEを優先」の間、ポット FATE は抜けません。"
@@ -45,7 +74,9 @@
         "wrath_combo": "Wrath Combo + BOCCHI AI",
         "rotation_solver_reborn": "Rotation Solver Reborn + BOCCHI AI",
         "boss_mod": "BossMod のローテーション",
-        "boss_mod_reborn": "BossMod Reborn のローテーション"
+        "boss_mod_reborn": "BossMod Reborn のローテーション",
+        "wrath_combo_bmr_native": "Wrath Combo + BMR native AI",
+        "rotation_solver_reborn_bmr_native": "Rotation Solver Reborn + BMR native AI"
       }
     },
     "disabled_wrath_occult_options": {
@@ -86,6 +117,10 @@
       "button": "プリセットを更新",
       "button_tooltip": "下の設定から BOCCHI の BossMod プリセットを作り直します。BossMod 側でそのプリセットに加えた変更は失われます。",
       "button_tooltip_auto_on": "プリセットを自動更新がオンのときは不要。"
+    },
+    "native_ai_force_central_enemy": {
+      "label": "ネイティブAIが敵群の中心を優先選択",
+      "tooltip": "BMRネイティブAI使用時、0.5秒ごとに敵群の中心に最も近い敵を選択します。特定の危険な敵を優先します。無効にするとBMRが対象を選択します。"
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

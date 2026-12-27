@@ -8,9 +8,34 @@
     "triage": "急救",
     "treasure": "寻宝",
     "repair": "修理",
-    "death": "倒地时"
+    "death": "倒地时",
+    "instance_rotation": "实例轮换"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "自动轮换实例",
+      "tooltip": "达到岛内停留时间或人数过低时，等待当前自动化工作结束，退出并重新进入当前南岛或北岛，然后恢复违规模式。入岛使用 DailyRoutines，所需模块会自动启用。"
+    },
+    "instance_stay_minutes": {
+      "label": "岛内停留时间（分钟）",
+      "tooltip": "按游戏实际的三小时副本倒计时计算。达到停留时间后，等待没有危命、紧急遭遇战、战斗、寻路、寻宝或其他工作时开始轮换。"
+    },
+    "rotate_when_population_low": {
+      "label": "人数偏低时轮换",
+      "tooltip": "服务端成员列表连续两次低于设定人数时，离开并重新进入当前区域。可限制为仅在锁岛时触发，避免新进的岛反复退出。"
+    },
+    "minimum_instance_population": {
+      "label": "轮换人数阈值",
+      "tooltip": "低于此人数可触发轮换（配合锁岛判断时，相对少即可，不必死等到极少人数）。使用服务端成员列表而不是附近玩家数量。"
+    },
+    "require_instance_locked_for_population_rotation": {
+      "label": "仅锁岛时按人数轮换",
+      "tooltip": "只在副本区不再进新人（锁岛）且人数低于阈值时离开换岛。锁岛人数只减不增；新进入的岛成员进岛时间都很短，不会刚进去就再次退出。"
+    },
+    "instance_lock_quiet_minutes": {
+      "label": "锁岛判定时长（分钟无新进人）",
+      "tooltip": "成员名单中最新一名玩家的进岛时间距今超过该分钟数（即期间没有任何新人进岛）时，视为已锁岛。采用成员列表的进岛时间戳计算，社区常用的旧岛/锁岛判断法。"
+    },
     "should_do_fates": {
       "label": "执行危命任务"
     },
@@ -33,6 +58,10 @@
     "should_do_critical_encounters": {
       "label": "执行紧急遭遇战"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "紧急遭遇战出发阈值（秒）",
+      "tooltip": "距紧急遭遇战开始不超过该秒数时才前往；去其他危命的途中也会在此刻改道。0 表示一出现就去。无法取得开始时间时立即出发，以免错过。"
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "危命中途改去紧急遭遇",
       "tooltip": "紧急遭遇战报名即将结束时，也会离开正在打的危命（秒数同上）。开启“优先魔法罐危命任务”时不会离开魔法罐危命。"
@@ -45,7 +74,9 @@
         "wrath_combo": "Wrath Combo + BOCCHI AI",
         "rotation_solver_reborn": "Rotation Solver Reborn + BOCCHI AI",
         "boss_mod": "BossMod 循环",
-        "boss_mod_reborn": "BossMod Reborn 循环"
+        "boss_mod_reborn": "BossMod Reborn 循环",
+        "wrath_combo_bmr_native": "Wrath Combo + BMR 原生 AI",
+        "rotation_solver_reborn_bmr_native": "Rotation Solver Reborn + BMR 原生 AI"
       }
     },
     "disabled_wrath_occult_options": {
@@ -86,6 +117,10 @@
       "button": "更新预设",
       "button_tooltip": "按下面的设置重建 BOCCHI 的 BossMod 预设。你在 BossMod 中对这些预设所做的修改会丢失。",
       "button_tooltip_auto_on": "已开启「自动更新预设」时无需使用。"
+    },
+    "native_ai_force_central_enemy": {
+      "label": "原生AI优先选中怪群中心",
+      "tooltip": "使用 BMR 原生AI时，每0.5秒选择怪群中心的目标；特定危险敌人优先。关闭后由 BMR 自己选怪。"
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

@@ -1,5 +1,6 @@
 using BOCCHI.Common.Services.Paths;
 using BOCCHI.Automator;
+using BOCCHI.Automator.Services.Paths;
 using BOCCHI.Buff;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Config.Fields;
@@ -7,6 +8,7 @@ using BOCCHI.Common.Config.Renderers;
 using BOCCHI.Common.Data.Mobs;
 using BOCCHI.Common.Data.SupportJobs;
 using BOCCHI.Common.Data.Zones;
+using BOCCHI.Common.Data.Zones.Graph;
 using BOCCHI.Common.Data.Zones.Implementations.NorthHorn;
 using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Ipc.EurekaLinker;
@@ -32,6 +34,7 @@ using Dalamud.Plugin.Services;
 using Genesis;
 using Microsoft.Extensions.DependencyInjection;
 using Ocelot;
+using BOCCHI.Common.Data.Aethernet;
 using Ocelot.Chain.Services;
 using Ocelot.Config;
 using Ocelot.Config.Renderers;
@@ -50,6 +53,8 @@ using BOCCHI.Services.Logging;
 using BOCCHI.Common.Services.Logging;
 using BOCCHI.Debug;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ocelot.Lifecycle;
+using Ocelot.Ipc.MappingTheRealm;
 
 namespace BOCCHI;
 
@@ -72,6 +77,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
             new Vector4(0.557f, 0.271f, 0.376f, 1f),
             new Vector4(0.941f, 0.616f, 0.729f, 1f)));
         BootstrapOcelotModules(services);
+        ZoneGraphs.Initialize(plugin.GetPluginConfigDirectory());
         BootstrapConfiguration(services, plugin, logger);
 
         services.AddSingleton<TranslationLoader>();
@@ -107,6 +113,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
         services.AddSingleton<IFieldRenderer<FarmSpotListAttribute>, FarmSpotListRenderer>();
         services.AddSingleton<MobFarmerYieldService>();
         services.AddSingleton<RelicFarmIpc>();
+        services.AddSingleton<NativeAiTargetingService>();
 
         services.AddSingleton<MessageOfTheDayService>();
 
@@ -139,6 +146,10 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
 
         services.AddSingleton<CriticalEncounterGeometry>();
         services.AddSingleton<IActivityNavigation, ActivityNavigation>();
+        services.AddSingleton<IZoneNavigator, ZoneNavigator>();
+        services.AddSingleton<IReturnReadiness, OccultReturnReadiness>();
+        services.AddSingleton<IMappingTheRealmIpc>(sp => sp.GetRequiredService<IZoneNavigator>());
+        services.AddSingleton<AethernetTeleportChain>();
         services.AddSingleton<MappingTheRealmTrips>();
         services.AddSingleton<IFieldNoteTracker, FieldNoteTracker>();
 
@@ -286,6 +297,9 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
     private static void SanitizeAutomatorConfig(AutomatorConfig automator)
     {
         automator.AutoRepairThreshold = Math.Clamp(automator.AutoRepairThreshold, 1, 99);
+        automator.InstanceStayMinutes = Math.Clamp(automator.InstanceStayMinutes, 15f, 180f);
+        automator.MinimumInstancePopulation = Math.Clamp(automator.MinimumInstancePopulation, 1, 72);
+        automator.InstanceLockQuietMinutes = Math.Clamp(automator.InstanceLockQuietMinutes, 3f, 30f);
     }
 
     private static void SanitizeTreasureConfig(TreasureConfig treasure)

@@ -8,9 +8,34 @@
     "triage": "다른 유저 부활",
     "treasure": "보물",
     "repair": "수리",
-    "death": "전투 불능이 됐을 때"
+    "death": "전투 불능이 됐을 때",
+    "instance_rotation": "인스턴스 순환"
   },
   "fields": {
+    "auto_rotate_instance": {
+      "label": "인스턴스 자동 순환",
+      "tooltip": "체류 시간 또는 인원 조건이 충족되면 현재 자동화 작업이 끝날 때까지 기다린 후 같은 남부/북부 지역을 나갔다가 다시 입장하고 자동 모드를 재개합니다. DailyRoutines로 입장하며 필요한 모듈을 자동으로 활성화합니다."
+    },
+    "instance_stay_minutes": {
+      "label": "인스턴스 체류 시간(분)",
+      "tooltip": "게임의 실제 3시간 임무 타이머를 사용합니다. 돌발, 비상 조우, 전투, 이동 또는 다른 자동화 작업이 없을 때 순환을 시작합니다."
+    },
+    "rotate_when_population_low": {
+      "label": "낮은 인원 시 순환",
+      "tooltip": "서버 구성원 목록의 인원이 설정값보다 적은 상태가 연속 두 번 확인되면 나갔다 다시 입장합니다. 잠긴 인스턴스에서만 발동하도록 제한해 새 인스턴스가 반복해서 종료되는 것을 막을 수 있습니다."
+    },
+    "minimum_instance_population": {
+      "label": "순환 인원 기준",
+      "tooltip": "인원이 이 값 아래면 순환할 수 있습니다(잠금 조건을 켜면 극단적으로 적지 않아도 됩니다). 주변 플레이어가 아닌 서버 구성원 목록을 사용합니다."
+    },
+    "require_instance_locked_for_population_rotation": {
+      "label": "잠긴 인스턴스에서만 인원으로 순환",
+      "tooltip": "신규 참가자가 들어오지 않는(잠긴) 인스턴스이면서 인원이 기준보다 적을 때만 떠납니다. 새로 입장한 섬은 체류 시간이 짧아 바로 다시 종료되지 않습니다."
+    },
+    "instance_lock_quiet_minutes": {
+      "label": "잠금 판정 시간(신규 입장 없는 분)",
+      "tooltip": "가장 최근에 입장한 멤버의 입장 시각 이후로 이 분 이상 지났으면(신규 입장 없음) 잠긴 것으로 간주합니다. 구성원 목록의 입장 타임스탬프(최대 입장 epoch)를 사용합니다."
+    },
     "should_do_fates": {
       "label": "돌발 수행"
     },
@@ -33,6 +58,10 @@
     "should_do_critical_encounters": {
       "label": "비상 조우 수행"
     },
+    "critical_encounter_departure_lead_seconds": {
+      "label": "CE 출발 기준 시간(초)",
+      "tooltip": "CE 시작까지 이 초수 이하로 남았을 때 이동합니다. 다른 돌발로 이동 중에도 이 시점에 CE로 변경합니다. 0이면 나타나는 즉시 이동합니다. 시작 시간을 알 수 없으면 놓치지 않도록 즉시 출발합니다."
+    },
     "leave_engaged_fate_for_critical_encounter": {
       "label": "돌발 중에도 CE로 떠나기",
       "tooltip": "싸우는 중인 돌발도 비상 조우 등록이 곧 끝나면 나옵니다(위와 같은 초). '항아리 돌발 우선'일 때 항아리 돌발은 나오지 않습니다."
@@ -45,7 +74,9 @@
         "wrath_combo": "Wrath Combo + BOCCHI AI",
         "rotation_solver_reborn": "Rotation Solver Reborn + BOCCHI AI",
         "boss_mod": "BossMod 로테이션",
-        "boss_mod_reborn": "BossMod Reborn 로테이션"
+        "boss_mod_reborn": "BossMod Reborn 로테이션",
+        "wrath_combo_bmr_native": "Wrath Combo + BMR native AI",
+        "rotation_solver_reborn_bmr_native": "Rotation Solver Reborn + BMR native AI"
       }
     },
     "disabled_wrath_occult_options": {
@@ -86,6 +117,10 @@
       "button": "프리셋 업데이트",
       "button_tooltip": "아래 설정으로 BOCCHI의 BossMod 프리셋을 다시 만듭니다. BossMod에서 그 프리셋에 직접 바꾼 내용은 사라집니다.",
       "button_tooltip_auto_on": "프리셋 자동 업데이트가 켜져 있으면 필요 없습니다."
+    },
+    "native_ai_force_central_enemy": {
+      "label": "네이티브 AI가 적 무리의 중앙 대상 우선 선택",
+      "tooltip": "BMR 네이티브 AI 사용 시 0.5초마다 적 무리 중앙에 가장 가까운 적을 선택합니다. 위험한 적이 우선합니다. 끄면 BMR이 대상을 선택합니다."
     },
     "boss_mod_movement": {
       "max_distance_by_role": {

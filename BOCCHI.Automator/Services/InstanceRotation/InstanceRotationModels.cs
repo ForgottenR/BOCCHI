@@ -29,7 +29,7 @@ public enum InstanceRotationAction
     Cancel,
 }
 
-public readonly record struct InstancePopulationSample(int Count, long Sequence);
+public readonly record struct InstancePopulationSample(int Count, long Sequence, uint? NewestJoinElapsedSeconds = null);
 
 public readonly record struct InstanceRotationFrame(
     bool IllegalModeActive,
@@ -47,7 +47,27 @@ public readonly record struct InstanceRotationSettings(
     bool Enabled,
     TimeSpan StayDuration,
     bool RotateWhenPopulationLow,
-    int MinimumPopulation);
+    int MinimumPopulation,
+    bool RequireInstanceLocked = true,
+    TimeSpan? LockQuietThreshold = null);
+
+public static class InstanceLockRules
+{
+    public static readonly TimeSpan DefaultLockQuietThreshold = TimeSpan.FromMinutes(10);
+
+    public static bool? IsLocked(InstancePopulationSample? population, TimeSpan? quietThreshold)
+    {
+        if (population?.NewestJoinElapsedSeconds is not { } newestAge)
+        {
+            return null;
+        }
+
+        TimeSpan threshold = quietThreshold is { } value && value > TimeSpan.Zero
+            ? value
+            : DefaultLockQuietThreshold;
+        return newestAge >= (uint)Math.Min(threshold.TotalSeconds, uint.MaxValue);
+    }
+}
 
 public static class InstanceRotationTiming
 {

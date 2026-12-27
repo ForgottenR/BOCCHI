@@ -117,16 +117,19 @@ public sealed class InstanceRotationStateMachine
 
         if (settings.RotateWhenPopulationLow && frame.Population is { } population)
         {
+            bool? locked = InstanceLockRules.IsLocked(population, settings.LockQuietThreshold);
+            bool lockSatisfied = !settings.RequireInstanceLocked || locked == true;
+
             if (population.Sequence != lastPopulationSequence)
             {
                 lastPopulationSequence = population.Sequence;
-                if (population.Count >= settings.MinimumPopulation)
+                if (population.Count >= settings.MinimumPopulation || (settings.RequireInstanceLocked && locked == false))
                 {
                     populationRotationBackoff = PopulationRotationInitialBackoff;
                     PopulationRotationAllowedAt = null;
                 }
 
-                consecutiveLowSamples = population.Count < settings.MinimumPopulation
+                consecutiveLowSamples = lockSatisfied && population.Count < settings.MinimumPopulation
                     ? consecutiveLowSamples + 1
                     : 0;
             }

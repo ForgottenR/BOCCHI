@@ -28,8 +28,8 @@ public class AutomatorConfig : IAutoConfig
     [Checkbox(Order = 4, Section = "activities")]
     public bool ShouldDoCriticalEncounters { get; set; } = true;
 
-    [JsonIgnore]
-    public int LeaveFateTravelForCeSeconds => 90;
+    [IntRange(0, 600, Order = 5, Indent = 1, Requires = nameof(ShouldDoCriticalEncounters), Section = "activities")]
+    public int CriticalEncounterDepartureLeadSeconds { get; set; } = 90;
 
     [Checkbox(Order = 6, Indent = 1, Section = "activities")]
     public bool LeaveEngagedFateForCriticalEncounter { get; set; } = false;
@@ -41,7 +41,12 @@ public class AutomatorConfig : IAutoConfig
     [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
     public HashSet<string> DisabledWrathOccultOptions { get; set; } = [];
 
-    public bool UsesWrathCombo => CombatAutorotation == CombatAutorotation.WrathCombo;
+    public bool UsesWrathCombo => CombatAutorotation is CombatAutorotation.WrathCombo or CombatAutorotation.WrathComboBmrNative;
+
+    public bool UsesBmrNativeAi => CombatAutorotation is CombatAutorotation.WrathComboBmrNative or CombatAutorotation.RotationSolverRebornBmrNative;
+
+    [Checkbox(Order = 7, Indent = 1, Requires = nameof(UsesBmrNativeAi), Section = "combat")]
+    public bool NativeAiForceCentralEnemy { get; set; } = true;
 
     [BossModPresetOptions(Order = 7, Section = "combat")]
     public bool UpdateBossModPresetsAutomatically { get; set; } = false;
@@ -145,4 +150,22 @@ public class AutomatorConfig : IAutoConfig
 
     [IntRange(10, 300, Order = 25, Indent = 1, Requires = nameof(ReturnToBaseCampAfterDeath), Section = "death")]
     public int ReturnAfterDeathDelaySeconds { get; set; } = 60;
+
+    [Checkbox(Order = 30, Section = "instance_rotation")]
+    public bool AutoRotateInstance { get; set; } = false;
+
+    [FloatRange(15f, 180f, Order = 31, Indent = 1, Requires = nameof(AutoRotateInstance), Section = "instance_rotation")]
+    public float InstanceStayMinutes { get; set; } = 90f;
+
+    [Checkbox(Order = 32, Indent = 1, Requires = nameof(AutoRotateInstance), Section = "instance_rotation")]
+    public bool RotateWhenPopulationLow { get; set; } = false;
+
+    [IntRange(1, 72, Order = 33, Indent = 2, Requires = nameof(RotateWhenPopulationLow), Section = "instance_rotation")]
+    public int MinimumInstancePopulation { get; set; } = 15;
+
+    [Checkbox(Order = 34, Indent = 2, Requires = nameof(RotateWhenPopulationLow), Section = "instance_rotation")]
+    public bool RequireInstanceLockedForPopulationRotation { get; set; } = true;
+
+    [FloatRange(3f, 30f, Order = 35, Indent = 2, Requires = nameof(RotateWhenPopulationLow), Section = "instance_rotation")]
+    public float InstanceLockQuietMinutes { get; set; } = 10f;
 }
