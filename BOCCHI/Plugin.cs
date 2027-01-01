@@ -146,6 +146,7 @@ public sealed class Plugin(IDalamudPluginInterface plugin, IPluginLog logger) : 
 
         services.AddSingleton<CriticalEncounterGeometry>();
         services.AddSingleton<IActivityNavigation, ActivityNavigation>();
+        services.AddSingleton<IManualMovementDetector, ManualMovementDetector>();
         services.AddSingleton<IZoneNavigator, ZoneNavigator>();
         services.AddSingleton<IReturnReadiness, OccultReturnReadiness>();
         services.AddSingleton<IMappingTheRealmIpc>(sp => sp.GetRequiredService<IZoneNavigator>());

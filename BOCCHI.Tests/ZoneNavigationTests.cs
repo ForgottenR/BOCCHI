@@ -14,6 +14,7 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
+using BOCCHI.Common.Config;
 using Ocelot.Chain;
 using Ocelot.Chain.Thread;
 using Ocelot.Extensions;
@@ -213,7 +214,11 @@ public class ZoneNavigationTests
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
             StandIn.For<IGameGui>(),
             StandIn.For<IPathfinder>(),
-            StandIn.For<IVNavmeshIpc>());
+            StandIn.For<IVNavmeshIpc>(),
+            new AutomatorConfig(),
+            StandIn.For<IManualMovementDetector>(),
+            StandIn.For<IMainThread>(),
+            new QuietLog<PathStepExecutor>());
         Pathfind travel = new(new Vector3(294.88f, 56.08f, 640.22f), 2f);
 
         PathfinderConfig onFoot = executor.BuildPathfindConfig(travel, MovementOptions.OnFoot);

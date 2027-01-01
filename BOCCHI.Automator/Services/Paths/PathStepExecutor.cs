@@ -1,3 +1,4 @@
+using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Aethernet;
 using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
@@ -7,8 +8,10 @@ using Ocelot.Chain;
 using Ocelot.Ipc.MappingTheRealm;
 using Ocelot.Chain.Extensions;
 using Ocelot.Chain.Recipes;
+using Ocelot.Chain.Thread;
 using Ocelot.Extensions;
 using Ocelot.Ipc.VNavmesh;
+using Ocelot.Services.Logger;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
 
@@ -22,7 +25,11 @@ public class PathStepExecutor(
     IZoneProvider zones,
     IGameGui gui,
     IPathfinder pathfinder,
-    IVNavmeshIpc vnav
+    IVNavmeshIpc vnav,
+    AutomatorConfig automatorConfig,
+    IManualMovementDetector manualMovement,
+    IMainThread mainThread,
+    ILogger<PathStepExecutor> logger
 ) : IPathStepExecutor
 {
     public Task<ChainResult> Execute(IPathStep step, MovementOptions? options = null)
@@ -55,8 +62,18 @@ public class PathStepExecutor(
     private IChain BuildPathfindChain(Pathfind travel, MovementOptions? options)
     {
         PathfinderConfig config = BuildPathfindConfig(travel, options);
-        return chains.Create($"ZoneNavigator.Pathfind({config.To():f2}, {config.DistanceThreshold:f2})")
+        string name = $"ZoneNavigator.Pathfind({config.To():f2}, {config.DistanceThreshold:f2})";
+        if (!automatorConfig.PausePathfindingOnManualMovement)
+        {
+            return chains.Create(name)
+                .Then<PathfindToChain, PathfinderConfig>(config);
+        }
+
+        IChain pass = chains.Create($"{name}::Pass")
             .Then<PathfindToChain, PathfinderConfig>(config);
+
+        return chains.Create(name)
+            .Then(new ManualYieldPathfindStep(pass, manualMovement, pathfinder, vnav, mainThread, logger));
     }
 
     internal PathfinderConfig BuildPathfindConfig(Pathfind travel, MovementOptions? options)

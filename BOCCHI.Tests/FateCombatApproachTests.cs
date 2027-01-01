@@ -5,11 +5,13 @@ using BOCCHI.Common.Data.Paths;
 using BOCCHI.Common.Data.Zones;
 using BOCCHI.Common.Data.Zones.Implementations.SouthHorn;
 using BOCCHI.Common.Services;
+using BOCCHI.Common.Services.Paths;
 using Dalamud.Game.ClientState.Fates;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
 using Ocelot.Chain;
+using Ocelot.Chain.Thread;
 using Ocelot.Ipc.VNavmesh;
 using Ocelot.Services.Pathfinding;
 using System.Numerics;
@@ -67,7 +69,11 @@ public class FateCombatApproachTests
             StandIn.For<IZoneProvider>(z => z.Answers("GetZone", zone)),
             StandIn.For<IGameGui>(),
             StandIn.For<IPathfinder>(),
-            StandIn.For<IVNavmeshIpc>());
+            StandIn.For<IVNavmeshIpc>(),
+            new BOCCHI.Common.Config.AutomatorConfig(),
+            StandIn.For<IManualMovementDetector>(),
+            StandIn.For<IMainThread>(),
+            new QuietLog<PathStepExecutor>());
         Pathfind travel = new(Vector3.Zero, NavigationConstants.EventArrivalRadius)
         {
             RetryRange = NavigationConstants.FateRetryArrivalRadius,

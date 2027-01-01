@@ -172,6 +172,10 @@
       "label": "Stay mounted while waiting for CEs / Forked Tower",
       "tooltip": "Stay on your mount while waiting for a Critical Encounter or for Forked Tower to start."
     },
+    "pause_pathfinding_on_manual_movement": {
+      "label": "Yield pathfinding to manual movement",
+      "tooltip": "When you move manually (movement keys, autorun, left stick, or both mouse buttons), pause the current travel leg. Once you release for 0.2s, BOCCHI re-paths from your new position to the same destination. Useful for grabbing a coffer along the way."
+    },
     "stop_after_return": {
       "label": "Stop after Return",
       "tooltip": "Semi-automatic: BOCCHI only uses Return to get you closer to the next FATE or CE, then stops so you walk and fight yourself. If Return doesn't help, it stops right away. Start Illegal Mode again for the next one.\nLeave it off for full automation, including the fighting."
