@@ -206,7 +206,7 @@ public class Automator
         }
     }
 
-    // Every route needs vnavmesh and Lifestream; without them a mode starts and then never moves.
+    // Ground routes need vnav IPC (vnavmesh or MTR bridge) and Lifestream; without them a mode starts and then never moves.
     private bool MissingMappingTheRealm()
     {
         if (mtr.IsAvailable)
@@ -214,7 +214,7 @@ public class Automator
             return false;
         }
 
-        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), "vnavmesh / Lifestream"));
+        BocchiChat.Print(chat, uiConfig, string.Format(translator.T(".status.plugin_missing"), DependencyPlugins.PathfindingStatusLabel + " / Lifestream"));
         return true;
     }
 

@@ -3,7 +3,7 @@
   "fields": {
     "status": {
       "label": "상태",
-      "intro": "BOCCHI에는 아래의 이동 플러그인이 필요합니다. 전투에는 일반 → 전투 로테이션에서 고른 플러그인만 있으면 됩니다. 쇼핑에는 Knightshopper가 필요합니다.",
+      "intro": "BOCCHI에는 길찾기 IPC(vnavmesh 또는 MappingTheRealm의 vnav 호환 브리지 제공)와 Lifestream이 필요합니다. 전투에는 일반 → 전투 로테이션에서 고른 플러그인만, 쇼핑에는 Knightshopper가 필요합니다. MappingTheRealm이 켜져 있는데 길찾기가 '동작 안 함'으로 표시되면 채팅창에 /mtr vnavipc on을 입력하세요.",
       "required": "이동",
       "shopping": "쇼핑",
       "shopping_intro": "은화나 금화가 충분히 모이면 BOCCHI가 캠프로 돌아가 Knightshopper로 목록의 물건을 삽니다. 목록은 Knightshopper에서 설정하세요.",
@@ -30,7 +30,7 @@
       "repo_failed": "{plugin} 저장소를 추가하지 못했습니다. 자세한 내용은 /xllog를 입력하세요.",
       "installed": "{plugin}을(를) 설치했습니다.",
       "install_failed": "{plugin}을(를) 설치하지 못했습니다. 플러그인 설치 창을 확인하거나 /xllog를 입력하세요.",
-      "vnavmesh_name": "이동 (vnavmesh)"
+      "vnavmesh_name": "길찾기(vnavmesh / MTR)"
     }
   }
 }

@@ -3,7 +3,7 @@
   "fields": {
     "status": {
       "label": "状态",
-      "intro": "BOCCHI 需要下面的赶路插件。战斗只需要你在“常规 → 战斗循环”中选择的插件。购物需要 Knightshopper。",
+      "intro": "BOCCHI 需要下面的寻路 IPC（由 vnavmesh 或 MappingTheRealm 的 vnav 兼容桥提供）和 Lifestream。战斗只需要你在“常规 → 战斗循环”中选择的插件。购物需要 Knightshopper。若已启用 MappingTheRealm 但寻路显示“无法使用”，在聊天框输入 /mtr vnavipc on 开启兼容桥。",
       "required": "赶路",
       "shopping": "购物",
       "shopping_intro": "银币或金币足够时，BOCCHI 会返回营地，让 Knightshopper 购买你的清单。清单在 Knightshopper 中设置。",
@@ -30,7 +30,7 @@
       "repo_failed": "无法添加 {plugin} 的仓库。输入 /xllog 查看详情。",
       "installed": "已安装 {plugin}。",
       "install_failed": "无法安装 {plugin}。请检查插件安装器，或输入 /xllog 查看详情。",
-      "vnavmesh_name": "寻路 (vnavmesh)"
+      "vnavmesh_name": "寻路（vnavmesh / MTR）"
     }
   }
 }

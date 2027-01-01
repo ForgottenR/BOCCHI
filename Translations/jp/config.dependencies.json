@@ -3,7 +3,7 @@
   "fields": {
     "status": {
       "label": "状態",
-      "intro": "BOCCHI には下の移動用プラグインが必要です。戦闘には「一般 → 戦闘ローテーション」で選んだプラグインだけが必要です。買い物には Knightshopper が必要です。",
+      "intro": "BOCCHI には経路探索 IPC（vnavmesh または MappingTheRealm の vnav 互換ブリッジ提供）と Lifestream が必要です。戦闘には「一般 → 戦闘ローテーション」で選んだプラグインだけ、買い物には Knightshopper が必要です。MappingTheRealm が有効なのに経路探索が「動作していません」と出る場合は、チャットで /mtr vnavipc on を実行してください。",
       "required": "移動",
       "shopping": "買い物",
       "shopping_intro": "銀貨や金貨が十分たまると、BOCCHI はキャンプに戻り、Knightshopper にリストの品を買わせます。リストは Knightshopper で設定します。",
@@ -30,7 +30,7 @@
       "repo_failed": "{plugin} のリポジトリを追加できませんでした。詳しくは /xllog を入力してください。",
       "installed": "{plugin} をインストールしました。",
       "install_failed": "{plugin} をインストールできませんでした。プラグインインストーラーを確認するか、/xllog を入力してください。",
-      "vnavmesh_name": "移動 (vnavmesh)"
+      "vnavmesh_name": "経路探索（vnavmesh / MTR）"
     }
   }
 }

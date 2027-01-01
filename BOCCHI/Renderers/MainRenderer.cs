@@ -1,6 +1,7 @@
 using BOCCHI.Common;
 using BOCCHI.Common.Config;
 using BOCCHI.Common.Data.Zones;
+using BOCCHI.Common.Services;
 using BOCCHI.Common.UI;
 using BOCCHI.Treasure;
 using BOCCHI.UI;
@@ -310,12 +311,12 @@ public class MainRenderer
     {
         if (!vnav.IsAvailable())
         {
-            return "vnavmesh";
+            return DependencyPlugins.PathfindingStatusLabel;
         }
 
         if (!mtr.IsAvailable)
         {
-            return "MappingTheRealm";
+            return "Lifestream";
         }
 
         if (tab is not (MainWindowSection.Automation or MainWindowSection.MobFarmer))

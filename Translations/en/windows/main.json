@@ -210,7 +210,7 @@
       "off": "[BOCCHI] Pots & Treasure Off",
       "off_left_zone": "[BOCCHI] Left Occult Crescent — Pots & Treasure Off",
       "description": "Does every Magic Pot and its chests, and hunts treasure in between.",
-      "requires_vnav": "[BOCCHI] Pots & Treasure needs the travel plugin (vnavmesh).",
+      "requires_vnav": "[BOCCHI] Pots & Treasure needs pathfinding (vnavmesh or MTR).",
       "resume_treasure_hunt": "Resume treasure hunt",
       "resume_treasure_hunt_tooltip": "Don't wait: start another treasure hunt now.",
       "active_fates": "Active pot FATE",
@@ -254,7 +254,7 @@
   },
   "treasure": {
     "title": "Treasure Hunter",
-    "requires_vnav": "Needs the travel plugin (vnavmesh).",
+    "requires_vnav": "Needs pathfinding (vnavmesh or MTR).",
     "waiting_navmesh": "Waiting for the travel plugin to finish loading this zone…",
     "start_hunt": "Start Treasure Hunt",
     "start_hunt_tooltip": "Walk to every bronze and silver coffer, open it, and skip the empty spots.",

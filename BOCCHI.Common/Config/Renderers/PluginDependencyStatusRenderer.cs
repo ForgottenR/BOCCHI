@@ -38,7 +38,7 @@ public sealed class PluginDependencyStatusRenderer(
 
         BocchiUi.SectionTitle(T(translator, "required"));
         ImGui.Spacing();
-        Draw(T(translator, "vnavmesh_name"), DependencyPlugins.VNavmesh, translator, VnavStatus);
+        Draw(T(translator, "vnavmesh_name"), DependencyPlugins.MappingTheRealm, translator, VnavStatus, trustIpcStatus: true);
         Draw("Lifestream", DependencyPlugins.Lifestream, translator, (_, t) => IpcStatus(lifestream.IsAvailable, t));
 
         ImGui.Spacing();
@@ -115,17 +115,15 @@ public sealed class PluginDependencyStatusRenderer(
         _ => false,
     };
 
-    private (string Label, bool Ok, bool Pending) VnavStatus(string _, ITranslator translator)
-    {
-        if (!vnav.IsAvailable())
-        {
-            return (T(translator, "not_working"), false, false);
-        }
+    private (string Label, bool Ok, bool Pending) VnavStatus(string _, ITranslator translator) =>
+        ResolveIpcOnlyStatus(vnav.IsAvailable(), vnav.IsNavmeshReady(), translator);
 
-        return vnav.IsNavmeshReady()
-            ? (T(translator, "ready"), true, false)
-            : (T(translator, "map_loading"), true, true);
-    }
+    internal static (string Label, bool Ok, bool Pending) ResolveIpcOnlyStatus(bool ipcAvailable, bool meshReady, ITranslator translator) =>
+        !ipcAvailable
+            ? (T(translator, "not_working"), false, false)
+            : meshReady
+                ? (T(translator, "ready"), true, false)
+                : (T(translator, "map_loading"), true, true);
 
     private (string Label, bool Ok, bool Pending) RsrIpcIfReachable(string _, ITranslator translator) =>
         IpcStatus(rsr.IsAvailable, translator);
@@ -143,9 +141,10 @@ public sealed class PluginDependencyStatusRenderer(
         DependencyPlugin dependency,
         ITranslator translator,
         Func<string, ITranslator, (string Label, bool Ok, bool Pending)>? ipc = null,
-        bool inUse = false)
+        bool inUse = false,
+        bool trustIpcStatus = false)
     {
-        var (label, ok, pending) = ResolveStatus(dependency.InternalName, translator, ipc);
+        var (label, ok, pending) = ResolveStatus(dependency.InternalName, translator, ipc, trustIpcStatus);
         if (inUse && ok)
         {
             label = $"{label} · {T(translator, "in_use")}";
@@ -223,8 +222,14 @@ public sealed class PluginDependencyStatusRenderer(
     private (string Label, bool Ok, bool Pending) ResolveStatus(
         string internalName,
         ITranslator translator,
-        Func<string, ITranslator, (string Label, bool Ok, bool Pending)>? ipc)
+        Func<string, ITranslator, (string Label, bool Ok, bool Pending)>? ipc,
+        bool trustIpcStatus = false)
     {
+        if (trustIpcStatus && ipc != null)
+        {
+            return ipc.Invoke(internalName, translator);
+        }
+
         bool loaded = pluginStatus.IsLoaded(internalName);
         bool rsrReachable = internalName == CombatPluginPresence.RotationSolver && rsr.IsAvailable;
         if (!loaded && !rsrReachable)
